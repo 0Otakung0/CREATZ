@@ -821,6 +821,7 @@ private fun CREATZMainContent() {
         if (source != null) {
             backupBusy = true
             backupMessage = "Checking backup…"
+            val restoreRevision = projectWriteRevision.get()
             backupExecutor.execute {
                 val stagingDirectory = File(ctx.cacheDir, "creatz_restore_${System.currentTimeMillis()}").apply { mkdirs() }
                 val stagedEntries = mutableMapOf<String, File>()
@@ -965,10 +966,21 @@ private fun CREATZMainContent() {
                     if (parsedProjects.size != restoredProjects.length()) {
                         throw IllegalArgumentException("Backup project data is invalid. Your current projects were not changed.")
                     }
-                    if (!prefs.edit().putString("projects", restoredJson).commit()) {
-                        throw IllegalStateException("Could not save restored projects.")
+                    val restoreSaved = synchronized(projectWriteLock) {
+                        if (projectWriteRevision.get() != restoreRevision) {
+                            false
+                        } else {
+                            val committed = prefs.edit().putString("projects", restoredJson).commit()
+                            if (committed) projectWriteRevision.incrementAndGet()
+                            committed
+                        }
+                    }
+                    if (!restoreSaved) {
+                        throw IllegalStateException("Projects changed while the backup was being restored, or restored data could not be saved. No current project changes were replaced.")
                     }
                     mainHandler.post {
+                        normalizationSavePending = false
+                        normalizationSaveError = false
                         projectDataCorrupt = false
                         prefs.edit().remove("projects_corrupt_backup").apply()
                         projects = parsedProjects
