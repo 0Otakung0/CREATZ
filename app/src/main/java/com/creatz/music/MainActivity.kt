@@ -437,6 +437,7 @@ fun CREATZ() {
     var editReleaseName by remember { mutableStateOf("") }
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
+    var editReleaseCoverUri by remember { mutableStateOf("") }
 
     DisposableEffect(backupExecutor) {
         onDispose { backupExecutor.shutdown() }
@@ -617,8 +618,7 @@ fun CREATZ() {
         val albumIndex = opened
         if (uri != null && albumIndex in projects.indices) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            projects = projects.toMutableList().also { list -> list[albumIndex] = list[albumIndex].copy(coverUri = uri.toString()) }
-            save()
+            editReleaseCoverUri = uri.toString()
         }
     }
 
@@ -881,6 +881,7 @@ fun CREATZ() {
                                 editReleaseName = p.name
                                 editReleaseGenre = p.genre
                                 editReleaseDescription = p.concept
+                                editReleaseCoverUri = p.coverUri
                                 showEditz = true
                             }) { Text("Editz", color = accent, fontWeight = FontWeight.Bold) }
                         }
@@ -1238,7 +1239,7 @@ fun CREATZ() {
                         ) {
                             Icon(Icons.Default.Image, null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (release.coverUri.isBlank()) "Add album artwork" else "Change album artwork")
+                            Text(if (editReleaseCoverUri.isBlank()) "Add album artwork" else "Change album artwork")
                         }
                         Text("Choose an image from your device's photo library.", color = muted, style = MaterialTheme.typography.bodySmall)
                     }
@@ -1250,7 +1251,8 @@ fun CREATZ() {
                                 list[opened] = list[opened].copy(
                                     name = editReleaseName.trim(),
                                     genre = editReleaseGenre.trim(),
-                                    concept = editReleaseDescription.trim()
+                                    concept = editReleaseDescription.trim(),
+                                    coverUri = editReleaseCoverUri
                                 )
                             }
                             save()
