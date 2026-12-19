@@ -43,4 +43,35 @@ class AudioAnalyzerTest {
             assertEquals("Unexpected magnitude at bin $bin", 1.0, magnitude, 1e-9)
         }
     }
+    @Test
+    fun bpmDetectorDoesNotDoubleGenuineSlowTempo() {
+        val expectedBpm = 70
+        val samples = clickTrack(expectedBpm, seconds = 24)
+        val detected = AudioAnalyzer.detectBpm(samples).first
+        assertEquals(expectedBpm, detected, 2)
+    }
+
+    @Test
+    fun bpmDetectorDoesNotHalveGenuineFastTempo() {
+        val expectedBpm = 180
+        val samples = clickTrack(expectedBpm, seconds = 16)
+        val detected = AudioAnalyzer.detectBpm(samples).first
+        assertEquals(expectedBpm, detected, 3)
+    }
+
+    private fun clickTrack(bpm: Int, seconds: Int): FloatArray {
+        val sampleRate = 11025
+        val samples = FloatArray(sampleRate * seconds)
+        val interval = sampleRate * 60.0 / bpm
+        var beat = 0
+        while (beat * interval < samples.size) {
+            val start = (beat * interval).toInt()
+            for (i in 0 until minOf(sampleRate / 12, samples.size - start)) {
+                samples[start + i] = (0.9 * kotlin.math.exp(-i / (sampleRate * 0.012))).toFloat()
+            }
+            beat++
+        }
+        return samples
+    }
+
 }
