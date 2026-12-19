@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -276,7 +278,8 @@ fun CREATZ() {
             }
         ) { pad ->
             Column(
-                Modifier.fillMaxSize().padding(pad).padding(horizontal = 22.dp)
+                Modifier.fillMaxSize().padding(pad)
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
