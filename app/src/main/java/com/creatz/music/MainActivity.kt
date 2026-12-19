@@ -1529,7 +1529,10 @@ private fun CREATZMainContent() {
             val currentIndex = allDemos.indexOfFirst { it.third.uri == selectedPlayerUri }
             val current = allDemos.getOrNull(currentIndex)
             Dialog(
-                onDismissRequest = { selectedPlayerUri = null },
+                onDismissRequest = {
+                    showFullLyrics = false
+                    selectedPlayerUri = null
+                },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 Surface(
@@ -1543,7 +1546,10 @@ private fun CREATZMainContent() {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { selectedPlayerUri = null }) {
+                            IconButton(onClick = {
+                                showFullLyrics = false
+                                selectedPlayerUri = null
+                            }) {
                                 Icon(Icons.Default.KeyboardArrowDown, "Minimize player", tint = Color.White)
                             }
                             Spacer(Modifier.weight(1f))
@@ -1781,6 +1787,7 @@ private fun CREATZMainContent() {
                                                 Spacer(Modifier.weight(1f))
                                                 TextButton(
                                                     onClick = { followLyricsPlayback = !followLyricsPlayback },
+                                                    enabled = lyricLines.any { it.startMs != null },
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                                 ) {
                                                     Text(
