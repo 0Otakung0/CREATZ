@@ -1574,7 +1574,10 @@ private fun CREATZMainContent() {
                 onDismissRequest = { showTrackEditor = false },
                 title = { Text("Track details") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedTextField(trackGenre, { trackGenre = it }, label = { Text("Genre") }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(trackBpm, { trackBpm = it.filter { ch -> ch.isDigit() }.take(3) }, label = { Text("BPM") }, modifier = Modifier.weight(1f), singleLine = true)
