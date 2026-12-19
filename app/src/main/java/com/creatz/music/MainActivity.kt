@@ -2,10 +2,7 @@ package com.creatz.music
 
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.media.MediaPlayer
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
-import android.media.MediaMetadata
+import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -49,6 +46,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
 
 private val bg = Color(0xFF101013)
 private val card = Color(0xFF1D1D23)
@@ -187,7 +190,7 @@ fun CREATZ() {
     var genre by remember { mutableStateOf("Alternative R&B") }
     var concept by remember { mutableStateOf("") }
     var songName by remember { mutableStateOf("") }
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var player by remember { mutableStateOf<MediaController?>(null) }
     var playingUri by remember { mutableStateOf<String?>(null) }
     var playbackMessage by remember { mutableStateOf<String?>(null) }
     var editingUri by remember { mutableStateOf<String?>(null) }
@@ -231,112 +234,108 @@ fun CREATZ() {
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
+    val controllerFuture = remember(ctx) {
+        val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
+        MediaController.Builder(ctx, token).buildAsync()
+    }
+
+    DisposableEffect(controllerFuture) {
+        controllerFuture.addListener({
+            runCatching { controllerFuture.get() }
+                .onSuccess { player = it }
+                .onFailure { playbackMessage = "The audio service could not be connected." }
+        }, MoreExecutors.directExecutor())
+        onDispose {
+            MediaController.releaseFuture(controllerFuture)
+        }
+    }
+
     fun stopPlayback() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
+        runCatching {
+            player?.stop()
+            player?.clearMediaItems()
+        }
         playingUri = null
         activeDemoUri = null
         playerPosition = 0
         playerDuration = 0
     }
+
     fun playDemo(uri: String) {
-        if (activeDemoUri == uri && player != null) {
-            val current = player
-            if (runCatching { current?.isPlaying == true }.getOrDefault(false)) {
-                runCatching { current?.pause() }
+        val controller = player
+        if (controller == null) {
+            playbackMessage = "The audio player is still connecting. Please try again."
+            return
+        }
+
+        playbackMessage = null
+        if (activeDemoUri == uri && controller.currentMediaItem != null) {
+            if (controller.isPlaying) {
+                controller.pause()
                 playingUri = null
             } else {
-                runCatching { current?.start() }.onSuccess { playingUri = uri }.onFailure {
-                    playbackMessage = "Unable to resume this audio file."
-                }
+                controller.play()
+                playingUri = uri
             }
             return
         }
-        stopPlayback()
-        playbackMessage = null
-        val created = runCatching { MediaPlayer.create(ctx, Uri.parse(uri)) }.getOrNull()
-        if (created == null) { playbackMessage = "This audio file could not be opened."; return }
-        player = created
-        activeDemoUri = uri
-        playingUri = uri
-        playerDuration = runCatching { created.duration }.getOrDefault(0)
-        created.setOnCompletionListener {
-            runCatching { it.seekTo(0) }
-            if (activeDemoUri == uri) { playingUri = null; playerPosition = 0 }
-        }
-        runCatching { created.start() }.onFailure {
-            playbackMessage = "Unable to play this audio file."
+
+        val details = projects.asSequence().flatMap { project ->
+            project.songs.asSequence().flatMap { song ->
+                song.demos.asSequence().map { demo -> Triple(project, song, demo) }
+            }
+        }.firstOrNull { it.third.uri == uri }
+
+        val metadata = MediaMetadata.Builder()
+            .setTitle(details?.third?.name ?: "CREATZ Demo")
+            .setArtist(details?.second?.name ?: "Unknown track")
+            .setAlbumTitle(details?.first?.name ?: "CREATZ")
+            .build()
+        val item = MediaItem.Builder()
+            .setUri(Uri.parse(uri))
+            .setMediaMetadata(metadata)
+            .build()
+
+        runCatching {
+            controller.setMediaItem(item)
+            controller.prepare()
+            controller.play()
+        }.onSuccess {
+            activeDemoUri = uri
+            playingUri = uri
+            playerPosition = 0
+            playerDuration = 0
+        }.onFailure {
+            playbackMessage = "This audio file could not be opened."
             stopPlayback()
         }
     }
 
-    val mediaSession = remember {
-        MediaSession(ctx, "CREATZ").apply {
-            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-            isActive = true
-        }
-    }
-
-    DisposableEffect(mediaSession) {
-        mediaSession.setCallback(object : MediaSession.Callback() {
-            override fun onPlay() {
-                activeDemoUri?.let { playDemo(it) }
-            }
-            override fun onPause() {
-                runCatching { player?.pause() }
-                playingUri = null
-            }
-            override fun onStop() {
-                stopPlayback()
-            }
-            override fun onSeekTo(pos: Long) {
-                runCatching { player?.seekTo(pos.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()) }
-                playerPosition = pos.toInt().coerceAtLeast(0)
-            }
-        })
-        onDispose {
-            mediaSession.isActive = false
-            mediaSession.release()
-        }
-    }
-
-    LaunchedEffect(activeDemoUri, playingUri, playerPosition, playerDuration, projects) {
-        val current = projects.asSequence().flatMap { project ->
-            project.songs.asSequence().flatMap { song ->
-                song.demos.asSequence().map { demo -> Triple(project, song, demo) }
-            }
-        }.firstOrNull { it.third.uri == activeDemoUri }
-
-        if (current == null) {
-            mediaSession.setMetadata(null)
-            mediaSession.setPlaybackState(
-                PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, 0L, 0f).build()
-            )
+    DisposableEffect(player) {
+        val controller = player
+        if (controller == null) {
+            onDispose { }
         } else {
-            mediaSession.setMetadata(
-                MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, current.third.name)
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, current.second.name)
-                    .putString(MediaMetadata.METADATA_KEY_ALBUM, current.first.name)
-                    .putLong(MediaMetadata.METADATA_KEY_DURATION, playerDuration.toLong())
-                    .build()
-            )
-            val state = when {
-                playingUri == activeDemoUri -> PlaybackState.STATE_PLAYING
-                player != null -> PlaybackState.STATE_PAUSED
-                else -> PlaybackState.STATE_STOPPED
+            val listener = object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    val uri = controller.currentMediaItem?.localConfiguration?.uri?.toString()
+                    playingUri = if (isPlaying) uri else null
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    activeDemoUri = mediaItem?.localConfiguration?.uri?.toString()
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        controller.seekTo(0)
+                        playingUri = null
+                        playerPosition = 0
+                    }
+                }
             }
-            mediaSession.setPlaybackState(
-                PlaybackState.Builder()
-                    .setActions(
-                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
-                            PlaybackState.ACTION_SEEK_TO
-                    )
-                    .setState(state, playerPosition.toLong(), if (state == PlaybackState.STATE_PLAYING) 1f else 0f)
-                    .build()
-            )
+            controller.addListener(listener)
+            onDispose { controller.removeListener(listener) }
         }
     }
 
@@ -403,16 +402,14 @@ fun CREATZ() {
         }
     }
 
-    LaunchedEffect(activeDemoUri, playingUri) {
+    LaunchedEffect(activeDemoUri, player) {
         while (activeDemoUri != null) {
-            playerPosition = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
-            playerDuration = runCatching { player?.duration ?: 0 }.getOrDefault(0)
+            val controller = player
+            playerPosition = runCatching { controller?.currentPosition?.toInt() ?: 0 }.getOrDefault(0)
+            playerDuration = runCatching { (controller?.duration ?: 0L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }.getOrDefault(0)
+            playingUri = if (controller?.isPlaying == true) activeDemoUri else null
             delay(400)
         }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { stopPlayback() }
     }
 
     var backupBusy by remember { mutableStateOf(false) }
@@ -1199,7 +1196,7 @@ fun CREATZ() {
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
                                 onValueChange = { value ->
                                     playerPosition = value.toInt()
-                                    runCatching { player?.seekTo(value.toInt()) }
+                                    runCatching { player?.seekTo(value.toLong()) }
                                 },
                                 valueRange = 0f..(playerDuration.coerceAtLeast(1).toFloat())
                             )
