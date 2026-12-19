@@ -308,7 +308,7 @@ fun CREATZ() {
                     } ?: throw IllegalStateException("Could not create the backup file.")
                     mainHandler.post {
                         backupBusy = false
-                        backupMessage = "Backup created. ${paths.values.count { it.startsWith(\"audio/\") }} audio file(s), ${paths.values.count { it.startsWith(\"images/\") }} cover image(s) included; ${skippedAudio} audio and ${skippedImages} image file(s) unavailable."
+                        backupMessage = "Backup created. ${paths.values.count { it.startsWith("audio/") }} audio file(s), ${paths.values.count { it.startsWith("images/") }} cover image(s) included; ${skippedAudio} audio and ${skippedImages} image file(s) unavailable."
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
