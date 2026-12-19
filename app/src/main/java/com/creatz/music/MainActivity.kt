@@ -2190,7 +2190,11 @@ private fun CREATZMainContent() {
                         }
                     }) { Text("Create") }
                 },
-                dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = {
+                    if (newProjectCoverUri.isNotBlank()) deleteManagedCover(ctx, newProjectCoverUri)
+                    newProjectCoverUri = ""
+                    showDialog = false
+                }) { Text("Cancel") } }
             )
         }
     }
