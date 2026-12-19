@@ -279,7 +279,7 @@ object AudioAnalyzer {
         return normalizedBpm.toInt() to confidence
     }
 
-    private fun detectKey(samples: FloatArray): Triple<Int, Boolean, Int> {
+    internal fun detectKey(samples: FloatArray): Triple<Int, Boolean, Int> {
         // A radix-2 FFT replaces 60 separate Goertzel passes per frame.
         // Evenly spaced frames cover the entire track with a bounded CPU budget.
         val windowSize = 8192
