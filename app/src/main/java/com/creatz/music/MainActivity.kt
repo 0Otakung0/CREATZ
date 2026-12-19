@@ -936,7 +936,7 @@ private fun CREATZMainContent() {
                         Text("Keep every idea moving.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 26.dp))
                         Heading("Recently worked on")
                         if (projects.isEmpty()) Placeholder("Your first release starts here", "Create an album or a single to collect tracks and demos.")
-                        projects.take(4).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; page = 1 } }
+                        projects.take(4).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
                         Spacer(Modifier.height(18.dp))
                         Heading("Quick capture")
                         Placeholder("Catch an idea", "Start a project and add your first track.")
@@ -1170,7 +1170,7 @@ private fun CREATZMainContent() {
                             Placeholder("No finished albums yet", "Set an album stage to Completed in Editz and it will appear here.")
                         } else {
                             completedReleases.forEach { (releaseIndex, release) ->
-                                ProjectRow(release, releaseIndex) { opened = releaseIndex; page = 1 }
+                                ProjectRow(release, releaseIndex) { opened = releaseIndex; selectedTrack = -1; page = 2 }
                             }
                         }
                     }
