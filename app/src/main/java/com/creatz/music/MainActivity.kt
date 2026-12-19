@@ -17,6 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -317,6 +319,7 @@ private fun CREATZMainContent() {
     val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
     val analysisStates = remember { mutableStateMapOf<String, String>() }
     var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
+    var showFullLyrics by remember { mutableStateOf(false) }
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
@@ -1690,7 +1693,13 @@ private fun CREATZMainContent() {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Text("LYRICS", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         Spacer(Modifier.weight(1f))
-                                        Text(current.second.lyricsFormat, color = muted, style = MaterialTheme.typography.labelSmall)
+                                        TextButton(
+                                            onClick = { showFullLyrics = true },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("Full lyrics", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                            Icon(Icons.Default.ChevronRight, null, tint = accent, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                     Spacer(Modifier.height(12.dp))
                                     if (lyricLines.isEmpty()) {
@@ -1711,6 +1720,100 @@ private fun CREATZMainContent() {
                             } else {
                                 Spacer(Modifier.height(18.dp))
                                 Placeholder("No lyrics yet", "Add lyrics from Track details to see them here while listening.")
+                            }
+                            if (showFullLyrics) {
+                                val lyricsListState = rememberLazyListState()
+                                LaunchedEffect(activeLyricIndex, showFullLyrics) {
+                                    if (showFullLyrics && activeLyricIndex >= 0) {
+                                        lyricsListState.animateScrollToItem(activeLyricIndex, scrollOffset = -180)
+                                    }
+                                }
+                                Dialog(
+                                    onDismissRequest = { showFullLyrics = false },
+                                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxSize(),
+                                        color = Color(0xFF111014)
+                                    ) {
+                                        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp)) {
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(onClick = { showFullLyrics = false }) {
+                                                    Icon(Icons.Default.KeyboardArrowDown, "Close lyrics", tint = Color.White)
+                                                }
+                                                Spacer(Modifier.weight(1f))
+                                                Text(
+                                                    if (lyricLines.any { it.startMs != null }) "SYNCED LYRICS" else "LYRICS",
+                                                    color = accent,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = 1.5.sp
+                                                )
+                                                Spacer(Modifier.weight(1f))
+                                                Spacer(Modifier.size(48.dp))
+                                            }
+                                            Text(
+                                                current.third.name,
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(top = 10.dp),
+                                                maxLines = 2
+                                            )
+                                            Text(
+                                                current.first.name,
+                                                color = muted,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            )
+                                            Spacer(Modifier.height(26.dp))
+                                            LazyColumn(
+                                                state = lyricsListState,
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                contentPadding = PaddingValues(top = 28.dp, bottom = 44.dp)
+                                            ) {
+                                                itemsIndexed(lyricLines) { index, line ->
+                                                    val isActive = line.startMs != null && index == activeLyricIndex
+                                                    val isPast = line.startMs != null && activeLyricIndex >= 0 && index < activeLyricIndex
+                                                    Text(
+                                                        line.text,
+                                                        color = when {
+                                                            isActive -> Color.White
+                                                            isPast -> Color.White.copy(alpha = 0.38f)
+                                                            else -> Color.White.copy(alpha = 0.62f)
+                                                        },
+                                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                                        fontSize = if (isActive) 31.sp else 25.sp,
+                                                        lineHeight = if (isActive) 39.sp else 33.sp,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable(enabled = line.startMs != null) {
+                                                                val target = line.startMs ?: return@clickable
+                                                                player?.seekTo(target)
+                                                                playerPosition = target.toInt().coerceAtLeast(0)
+                                                            }
+                                                            .padding(vertical = 12.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (lyricLines.any { it.startMs != null }) {
+                                                Text(
+                                                    "Tap a lyric line to jump to that moment",
+                                                    color = muted,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    "Add LRC or TTML timestamps to sync lyrics with playback.",
+                                                    color = muted,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             if (current.third.note.isNotBlank()) {
                                 Spacer(Modifier.height(16.dp))
