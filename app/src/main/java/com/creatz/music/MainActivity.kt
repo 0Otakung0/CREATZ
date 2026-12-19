@@ -837,7 +837,7 @@ fun CREATZ() {
                                     Text("$song  •  $album", color = muted, style = MaterialTheme.typography.bodySmall)
                                 }
                                 IconButton(onClick = {
-                                    selectedPlayerUri = demo.uri
+                                    if (autoOpenPlayer) selectedPlayerUri = demo.uri
                                     if (playingUri != demo.uri) playDemo(demo.uri)
                                 }) {
                                     Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -887,8 +887,9 @@ fun CREATZ() {
                                 "Analyzing…" -> Text("Analyzing key & BPM…", color = muted, style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.padding(start = 36.dp, top = 2.dp))
                                 "Ready" -> analysisResults[demo.uri]?.let { result ->
-                                    Text("${result.keyLabel}  •  ${result.bpm} BPM", color = accent,
-                                        style = MaterialTheme.typography.labelMedium,
+                                    Text("${result.keyLabel}  •  ${result.bpm} BPM" +
+                                            if (showConfidence) "  •  Key ${result.keyConfidence}% / BPM ${result.bpmConfidence}%" else "",
+                                        color = accent, style = MaterialTheme.typography.labelMedium,
                                         modifier = Modifier.padding(start = 36.dp, top = 2.dp))
                                 }
                                 null -> Unit
