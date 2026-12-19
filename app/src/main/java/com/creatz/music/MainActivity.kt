@@ -895,7 +895,6 @@ private fun Placeholder(title: String, body: String) {
 }
 
 @Composable
-@Composable
 private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val bitmap = remember(uri) {
