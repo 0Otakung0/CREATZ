@@ -42,6 +42,7 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.Executor
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -51,7 +52,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.MoreExecutors
 
 private val bg = Color(0xFF101013)
 private val card = Color(0xFF1D1D23)
@@ -244,7 +244,7 @@ fun CREATZ() {
             runCatching { controllerFuture.get() }
                 .onSuccess { player = it }
                 .onFailure { playbackMessage = "The audio service could not be connected." }
-        }, MoreExecutors.directExecutor())
+        }, Executor { command -> mainHandler.post(command) })
         onDispose {
             MediaController.releaseFuture(controllerFuture)
         }
