@@ -247,12 +247,13 @@ object AudioAnalyzer {
 
     private fun detectKey(samples: FloatArray): Triple<Int, Boolean, Int> {
         // Longer windows improve low-frequency resolution. Evenly spaced windows cover the
-        // whole track (up to three minutes) instead of analyzing only its intro.
+        // whole track instead of analyzing only its intro. A fixed frame budget keeps
+        // processing predictable even for long recordings.
         val windowSize = 8192
         if (samples.size < windowSize) throw IllegalArgumentException("Not enough audio data to estimate the key.")
         val maxStart = samples.size - windowSize
-        val analysisSpan = min(maxStart, TARGET_RATE * 180)
-        val frameCount = min(24, (analysisSpan / windowSize + 1).coerceAtLeast(1))
+        val analysisSpan = maxStart
+        val frameCount = min(32, (analysisSpan / windowSize + 1).coerceAtLeast(1))
         val hann = DoubleArray(windowSize) { i ->
             0.5 - 0.5 * cos(2.0 * PI * i / (windowSize - 1))
         }
