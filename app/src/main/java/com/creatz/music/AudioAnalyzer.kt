@@ -246,76 +246,91 @@ object AudioAnalyzer {
     }
 
     private fun detectKey(samples: FloatArray): Triple<Int, Boolean, Int> {
-        // Longer windows improve low-frequency resolution. Evenly spaced windows cover the
-        // whole track instead of analyzing only its intro. A fixed frame budget keeps
-        // processing predictable even for long recordings.
+        // A radix-2 FFT replaces 60 separate Goertzel passes per frame.
+        // Evenly spaced frames cover the entire track with a bounded CPU budget.
         val windowSize = 8192
         if (samples.size < windowSize) throw IllegalArgumentException("Not enough audio data to estimate the key.")
         val maxStart = samples.size - windowSize
-        val analysisSpan = maxStart
-        val frameCount = min(32, (analysisSpan / windowSize + 1).coerceAtLeast(1))
+        val frameCount = min(32, (maxStart / windowSize + 1).coerceAtLeast(1))
         val hann = DoubleArray(windowSize) { i ->
             0.5 - 0.5 * cos(2.0 * PI * i / (windowSize - 1))
         }
-        val frequencies = DoubleArray(60)
-        val coefficients = DoubleArray(60)
-        val weights = DoubleArray(60)
+        val real = DoubleArray(windowSize)
+        val imaginary = DoubleArray(windowSize)
+        val binIndices = IntArray(60)
+        val octaveWeights = DoubleArray(60)
         for (octave in 0 until 5) {
             for (note in 0 until 12) {
                 val index = octave * 12 + note
                 val midi = 36 + note + octave * 12 // C2 through B6
                 val frequency = 440.0 * 2.0.pow((midi - 69) / 12.0)
-                frequencies[index] = frequency
-                coefficients[index] = 2.0 * cos(2.0 * PI * frequency / TARGET_RATE)
-                weights[index] = 1.0 / (1.0 + octave * 0.12)
+                binIndices[index] = (frequency * windowSize / TARGET_RATE).toInt().coerceIn(1, windowSize / 2 - 1)
+                octaveWeights[index] = 1.0 / (1.0 + octave * 0.12)
             }
         }
 
         val chroma = DoubleArray(12)
         var validFrames = 0
         for (frame in 0 until frameCount) {
-            val start = if (frameCount == 1) 0 else (frame.toLong() * analysisSpan / (frameCount - 1)).toInt()
+            val start = if (frameCount == 1) 0 else (frame.toLong() * maxStart / (frameCount - 1)).toInt()
+            for (i in 0 until windowSize) {
+                real[i] = samples[start + i] * hann[i]
+                imaginary[i] = 0.0
+            }
+            fftInPlace(real, imaginary)
+
             val spectrum = DoubleArray(12)
-            for (index in frequencies.indices) {
-                val energy = goertzel(samples, start, windowSize, hann, coefficients[index])
-                spectrum[index % 12] += energy * weights[index]
+            for (index in binIndices.indices) {
+                val bin = binIndices[index]
+                // Neighbor bins reduce sensitivity to slight tuning drift and FFT-bin leakage.
+                val center = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
+                val lower = real[bin - 1] * real[bin - 1] + imaginary[bin - 1] * imaginary[bin - 1]
+                val upper = real[bin + 1] * real[bin + 1] + imaginary[bin + 1] * imaginary[bin + 1]
+                spectrum[index % 12] += (center + 0.25 * (lower + upper)) * octaveWeights[index]
             }
             val total = spectrum.sum()
-            if (total > 1e-12) {
+            if (total > 1e-18) {
                 for (note in 0 until 12) chroma[note] += spectrum[note] / total
                 validFrames++
             }
         }
         require(validFrames > 0) { "Not enough tonal content to estimate the key." }
 
-        // Normalize chroma and use centered cosine similarity against major/minor key profiles.
         val average = DoubleArray(12) { chroma[it] / validFrames }
         val chromaMean = average.average()
         val centeredChroma = DoubleArray(12) { average[it] - chromaMean }
         val chromaNorm = sqrt(centeredChroma.sumOf { it * it })
         if (chromaNorm <= 1e-12) return Triple(0, true, 0)
 
+        // Pre-center and normalize profiles once, then compare all 24 keys.
+        val profiles = arrayOf(majorProfile, minorProfile)
+        val normalizedProfiles = Array(2) { DoubleArray(12) }
+        for (mode in 0..1) {
+            val profile = profiles[mode]
+            val mean = profile.average()
+            var normSquared = 0.0
+            for (i in 0 until 12) {
+                normalizedProfiles[mode][i] = profile[i] - mean
+                normSquared += normalizedProfiles[mode][i] * normalizedProfiles[mode][i]
+            }
+            val norm = sqrt(normSquared).coerceAtLeast(1e-12)
+            for (i in 0 until 12) normalizedProfiles[mode][i] /= norm
+        }
+
         var bestScore = Double.NEGATIVE_INFINITY
         var runnerUp = Double.NEGATIVE_INFINITY
         var bestRoot = 0
         var bestMajor = true
         for (root in 0 until 12) {
-            for (major in listOf(true, false)) {
-                val profile = if (major) majorProfile else minorProfile
-                val profileMean = profile.average()
+            for (mode in 0..1) {
                 var dot = 0.0
-                var profileEnergy = 0.0
-                for (i in 0 until 12) {
-                    val value = profile[i] - profileMean
-                    dot += centeredChroma[(i + root) % 12] * value
-                    profileEnergy += value * value
-                }
-                val score = if (profileEnergy > 1e-12) dot / (chromaNorm * sqrt(profileEnergy)) else -1.0
+                for (i in 0 until 12) dot += centeredChroma[(i + root) % 12] * normalizedProfiles[mode][i]
+                val score = dot / chromaNorm
                 if (score > bestScore) {
                     runnerUp = bestScore
                     bestScore = score
                     bestRoot = root
-                    bestMajor = major
+                    bestMajor = mode == 0
                 } else if (score > runnerUp) {
                     runnerUp = score
                 }
@@ -325,21 +340,57 @@ object AudioAnalyzer {
         return Triple(bestRoot, bestMajor, confidence)
     }
 
-    private fun goertzel(
-        data: FloatArray,
-        offset: Int,
-        size: Int,
-        window: DoubleArray,
-        coefficient: Double
-    ): Double {
-        var q1 = 0.0
-        var q2 = 0.0
-        for (i in 0 until size) {
-            val q0 = data[offset + i] * window[i] + coefficient * q1 - q2
-            q2 = q1
-            q1 = q0
+    /** In-place iterative radix-2 Cooley-Tukey FFT. */
+    private fun fftInPlace(real: DoubleArray, imaginary: DoubleArray) {
+        val n = real.size
+        var j = 0
+        for (i in 1 until n) {
+            var bit = n shr 1
+            while (j and bit != 0) {
+                j = j xor bit
+                bit = bit shr 1
+            }
+            j = j xor bit
+            if (i < j) {
+                val realValue = real[i]
+                real[i] = real[j]
+                real[j] = realValue
+                val imaginaryValue = imaginary[i]
+                imaginary[i] = imaginary[j]
+                imaginary[j] = imaginaryValue
+            }
         }
-        return max(0.0, q1 * q1 + q2 * q2 - coefficient * q1 * q2)
+
+        var length = 2
+        while (length <= n) {
+            val half = length shr 1
+            val angle = -2.0 * PI / length
+            val stepReal = cos(angle)
+            val stepImaginary = sin(angle)
+            var block = 0
+            while (block < n) {
+                var twiddleReal = 1.0
+                var twiddleImaginary = 0.0
+                for (k in 0 until half) {
+                    val even = block + k
+                    val odd = even + half
+                    val oddReal = real[odd] * twiddleReal - imaginary[odd] * twiddleImaginary
+                    val oddImaginary = real[odd] * twiddleImaginary + imaginary[odd] * twiddleReal
+                    val evenReal = real[even]
+                    val evenImaginary = imaginary[even]
+                    real[even] = evenReal + oddReal
+                    imaginary[even] = evenImaginary + oddImaginary
+                    real[odd] = evenReal - oddReal
+                    imaginary[odd] = evenImaginary - oddImaginary
+
+                    val nextTwiddleReal = twiddleReal * stepReal - twiddleImaginary * stepImaginary
+                    twiddleImaginary = twiddleReal * stepImaginary + twiddleImaginary * stepReal
+                    twiddleReal = nextTwiddleReal
+                }
+                block += length
+            }
+            length = length shl 1
+        }
     }
 
     private fun Double.pow(power: Double): Double = kotlin.math.exp(ln(this) * power)
