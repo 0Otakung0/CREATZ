@@ -2614,6 +2614,48 @@ private fun CREATZMainContent() {
                 }) { Text("Cancel") } }
             )
         }
+        if (projectDataCorrupt) {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Project data recovery required") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "CREATZ has locked editing because the saved project data could not be read. Export a recovery copy first, or restore a valid CREATZ backup. Your original data will remain preserved until recovery succeeds.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (backupBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                        backupMessage?.let {
+                            Text(it, color = if (it.startsWith("Restore failed")) Color(0xFFFFB4AB) else muted,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        corruptExportStatus?.let {
+                            Text(it, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !backupBusy,
+                        onClick = {
+                            corruptExportStatus = null
+                            exportCorruptDataLauncher.launch("CREATZ-project-recovery.json")
+                        }
+                    ) { Text("Export recovery copy") }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !backupBusy,
+                        onClick = {
+                            backupMessage = null
+                            restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                        }
+                    ) { Text("Restore from backup") }
+                }
+            )
+        }
     }
 }
 
