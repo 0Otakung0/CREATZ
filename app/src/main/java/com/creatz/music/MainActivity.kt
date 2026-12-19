@@ -29,6 +29,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 private val bg = Color(0xFF101013)
 private val card = Color(0xFF1D1D23)
@@ -59,6 +69,71 @@ data class Project(
     val songs: List<Song> = emptyList()
 )
 
+private fun parseProjects(json: String): List<Project> = runCatching {
+    val arr = JSONArray(json)
+    (0 until arr.length()).map { i ->
+        val p = arr.getJSONObject(i)
+        val songs = p.optJSONArray("songs") ?: JSONArray()
+        Project(
+            p.optString("name"), p.optString("genre"), p.optString("concept"),
+            (0 until songs.length()).map { j ->
+                val s = songs.getJSONObject(j)
+                val versions = s.optJSONArray("demos")
+                val demos = if (versions != null) {
+                    (0 until versions.length()).map { k ->
+                        val d = versions.getJSONObject(k)
+                        DemoVersion(
+                            name = d.optString("name", "Demo ${k + 1}"),
+                            uri = d.optString("uri"),
+                            note = d.optString("note"),
+                            createdAt = d.optLong("createdAt", 0L),
+                            favorite = d.optBoolean("favorite", false)
+                        )
+                    }.filter { it.uri.isNotBlank() }
+                } else {
+                    val legacy = s.optString("audio")
+                    if (legacy.isNotBlank()) listOf(DemoVersion("Original demo", legacy)) else emptyList()
+                }
+                Song(
+                    name = s.optString("name"), demos = demos,
+                    genre = s.optString("genre"), bpm = s.optString("bpm"),
+                    musicalKey = s.optString("musicalKey"), lyrics = s.optString("lyrics"),
+                    productionNotes = s.optString("productionNotes"),
+                    status = s.optString("status", "Idea")
+                )
+            }
+        )
+    }
+}.getOrDefault(emptyList())
+
+private fun serializeProjects(source: List<Project>, backupPaths: Map<String, String>? = null): String {
+    val arr = JSONArray()
+    source.forEach { p ->
+        val songs = JSONArray()
+        p.songs.forEach { s ->
+            val demos = JSONArray()
+            s.demos.forEach { d ->
+                val path = backupPaths?.get(d.uri)
+                demos.put(JSONObject()
+                    .put("name", d.name)
+                    .put("uri", if (backupPaths == null) d.uri else (path ?: ""))
+                    .put("backupPath", path ?: "")
+                    .put("note", d.note)
+                    .put("createdAt", d.createdAt)
+                    .put("favorite", d.favorite))
+            }
+            songs.put(JSONObject()
+                .put("name", s.name).put("demos", demos)
+                .put("genre", s.genre).put("bpm", s.bpm)
+                .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
+                .put("productionNotes", s.productionNotes).put("status", s.status))
+        }
+        arr.put(JSONObject().put("name", p.name).put("genre", p.genre)
+            .put("concept", p.concept).put("songs", songs))
+    }
+    return arr.toString()
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,45 +147,7 @@ fun CREATZ() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
-    fun readProjects(): List<Project> = runCatching {
-        val arr = JSONArray(prefs.getString("projects", "[]"))
-        (0 until arr.length()).map { i ->
-            val p = arr.getJSONObject(i)
-            val songs = p.optJSONArray("songs") ?: JSONArray()
-            Project(
-                p.optString("name"),
-                p.optString("genre"),
-                p.optString("concept"),
-                (0 until songs.length()).map { j ->
-                    val s = songs.getJSONObject(j)
-                    val versions = s.optJSONArray("demos")
-                    val demos = if (versions != null) {
-                        (0 until versions.length()).map { k ->
-                            val d = versions.getJSONObject(k)
-                            DemoVersion(
-                                name = d.optString("name", "Demo ${k + 1}"),
-                                uri = d.optString("uri"),
-                                note = d.optString("note"),
-                                createdAt = d.optLong("createdAt", 0L),
-                                favorite = d.optBoolean("favorite", false)
-                            )
-                        }.filter { it.uri.isNotBlank() }
-                    } else {
-                        // Backward compatibility with Build 0.1's single-audio field.
-                        val legacy = s.optString("audio")
-                        if (legacy.isNotBlank()) listOf(DemoVersion("Original demo", legacy)) else emptyList()
-                    }
-                    Song(
-                        name = s.optString("name"), demos = demos,
-                        genre = s.optString("genre"), bpm = s.optString("bpm"),
-                        musicalKey = s.optString("musicalKey"), lyrics = s.optString("lyrics"),
-                        productionNotes = s.optString("productionNotes"),
-                        status = s.optString("status", "Idea")
-                    )
-                }
-            )
-        }
-    }.getOrDefault(emptyList())
+    fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
 
     var projects by remember { mutableStateOf(readProjects()) }
     var page by remember { mutableIntStateOf(0) }
@@ -180,33 +217,167 @@ fun CREATZ() {
     }
 
     fun save() {
-        val arr = JSONArray()
-        projects.forEach { p ->
-            val songs = JSONArray()
-            p.songs.forEach { s ->
-                val demos = JSONArray()
-                s.demos.forEach { d ->
-                    demos.put(JSONObject()
-                        .put("name", d.name)
-                        .put("uri", d.uri)
-                        .put("note", d.note)
-                        .put("createdAt", d.createdAt)
-                        .put("favorite", d.favorite))
+        prefs.edit().putString("projects", serializeProjects(projects)).apply()
+    }
+
+    val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(backupExecutor) {
+        onDispose { backupExecutor.shutdown() }
+    }
+
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { destination: Uri? ->
+        if (destination != null) {
+            val snapshot = projects
+            backupBusy = true
+            backupMessage = "Creating backup…"
+            backupExecutor.execute {
+                try {
+                    val paths = linkedMapOf<String, String>()
+                    ctx.contentResolver.openOutputStream(destination)?.use { output ->
+                        ZipOutputStream(BufferedOutputStream(output)).use { zip ->
+                            var index = 0
+                            snapshot.forEach { project ->
+                                project.songs.forEach { song ->
+                                    song.demos.forEach { demo ->
+                                        if (!paths.containsKey(demo.uri)) {
+                                            val sourceUri = Uri.parse(demo.uri)
+                                            val input = runCatching { ctx.contentResolver.openInputStream(sourceUri) }.getOrNull()
+                                            if (input != null) {
+                                                val displayName = runCatching {
+                                                    ctx.contentResolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                                                    }
+                                                }.getOrNull()
+                                                val safeName = (displayName ?: "audio").substringAfterLast('/')
+                                                    .replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "audio" }
+                                                val entryPath = "audio/${++index}_$safeName"
+                                                zip.putNextEntry(ZipEntry(entryPath))
+                                                input.use { it.copyTo(zip, 16 * 1024) }
+                                                zip.closeEntry()
+                                                paths[demo.uri] = entryPath
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            val metadata = JSONObject()
+                                .put("format", "CREATZ_BACKUP")
+                                .put("version", 1)
+                                .put("createdAt", System.currentTimeMillis())
+                                .put("projects", JSONArray(serializeProjects(snapshot, paths)))
+                            zip.putNextEntry(ZipEntry("backup.json"))
+                            zip.write(metadata.toString().toByteArray(Charsets.UTF_8))
+                            zip.closeEntry()
+                        }
+                    } ?: throw IllegalStateException("Could not create the backup file.")
+                    mainHandler.post {
+                        backupBusy = false
+                        backupMessage = "Backup created. Audio files included: ${paths.size}."
+                    }
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        backupBusy = false
+                        backupMessage = "Backup failed: ${error.message ?: "unknown error"}"
+                    }
                 }
-                songs.put(JSONObject()
-                    .put("name", s.name).put("demos", demos)
-                    .put("genre", s.genre).put("bpm", s.bpm)
-                    .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
-                    .put("productionNotes", s.productionNotes)
-                    .put("status", s.status))
             }
-            arr.put(JSONObject()
-                .put("name", p.name)
-                .put("genre", p.genre)
-                .put("concept", p.concept)
-                .put("songs", songs))
         }
-        prefs.edit().putString("projects", arr.toString()).apply()
+    }
+
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { source: Uri? ->
+        if (source != null) {
+            backupBusy = true
+            backupMessage = "Restoring backup…"
+            backupExecutor.execute {
+                try {
+                    val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
+                    val extracted = mutableMapOf<String, String>()
+                    var metadataText: String? = null
+                    var totalBytes = 0L
+                    ctx.contentResolver.openInputStream(source)?.use { input ->
+                        ZipInputStream(BufferedInputStream(input)).use { zip ->
+                            var entry = zip.nextEntry
+                            while (entry != null) {
+                                if (!entry.isDirectory && entry.name == "backup.json") {
+                                    val bytes = zip.readBytes()
+                                    if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
+                                    metadataText = String(bytes, Charsets.UTF_8)
+                                } else if (!entry.isDirectory && entry.name.startsWith("audio/")) {
+                                    val fileName = entry.name.substringAfterLast('/')
+                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                    if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
+                                        val target = File(audioDirectory, "${System.currentTimeMillis()}_$fileName")
+                                        target.outputStream().buffered().use { out ->
+                                            val buffer = ByteArray(16 * 1024)
+                                            var count = zip.read(buffer)
+                                            while (count >= 0) {
+                                                if (count > 0) {
+                                                    totalBytes += count
+                                                    if (totalBytes > 2L * 1024 * 1024 * 1024) throw IllegalArgumentException("Backup audio exceeds the 2 GB safety limit.")
+                                                    out.write(buffer, 0, count)
+                                                }
+                                                count = zip.read(buffer)
+                                            }
+                                        }
+                                        extracted[entry.name] = target.absolutePath
+                                    }
+                                }
+                                zip.closeEntry()
+                                entry = zip.nextEntry
+                            }
+                        }
+                    } ?: throw IllegalStateException("Could not open the selected backup.")
+                    val metadata = JSONObject(metadataText ?: throw IllegalArgumentException("backup.json was not found."))
+                    if (metadata.optString("format") != "CREATZ_BACKUP" || metadata.optInt("version") != 1) {
+                        throw IllegalArgumentException("This backup format is not supported.")
+                    }
+                    val restoredProjects = metadata.getJSONArray("projects")
+                    for (i in 0 until restoredProjects.length()) {
+                        val songs = restoredProjects.getJSONObject(i).optJSONArray("songs") ?: JSONArray()
+                        for (j in 0 until songs.length()) {
+                            val demos = songs.getJSONObject(j).optJSONArray("demos") ?: JSONArray()
+                            val validDemos = JSONArray()
+                            for (k in 0 until demos.length()) {
+                                val demo = demos.getJSONObject(k)
+                                val audioPath = demo.optString("backupPath")
+                                val restoredFile = extracted[audioPath]
+                                if (restoredFile != null) {
+                                    demo.put("uri", Uri.fromFile(File(restoredFile)).toString())
+                                    demo.remove("backupPath")
+                                    validDemos.put(demo)
+                                }
+                            }
+                            songs.getJSONObject(j).put("demos", validDemos)
+                        }
+                    }
+                    val restoredJson = restoredProjects.toString()
+                    if (!prefs.edit().putString("projects", restoredJson).commit()) {
+                        throw IllegalStateException("Could not save restored projects.")
+                    }
+                    mainHandler.post {
+                        projects = parseProjects(restoredJson)
+                        opened = -1
+                        page = 0
+                        compareA = null
+                        compareB = null
+                        stopPlayback()
+                        backupBusy = false
+                        backupMessage = "Restore complete. ${projects.size} album(s) recovered."
+                    }
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        backupBusy = false
+                        backupMessage = "Restore failed: ${error.message ?: "unknown error"}"
+                    }
+                }
+            }
+        }
     }
 
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -504,6 +675,28 @@ fun CREATZ() {
                     else -> {
                         Text("Your library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("A home for the details behind the music.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        Heading("Data management")
+                        Text("Keep a portable copy of your albums, lyrics, notes and demo audio.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp))
+                        Button(
+                            onClick = { backupLauncher.launch("CREATZ-Backup-${System.currentTimeMillis()}.zip") },
+                            enabled = !backupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Archive, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Create full backup")
+                        }
+                        OutlinedButton(
+                            onClick = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            enabled = !backupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Restore, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Restore from backup")
+                        }
+                        if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        if (backupMessage != null) Text(backupMessage!!, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp))
                         Heading("Creative tools")
                         Placeholder("Lyrics & notes", "Keep writing, stories and production notes together.")
                         Placeholder("Moodboard", "Collect the visual direction for your next project.")
