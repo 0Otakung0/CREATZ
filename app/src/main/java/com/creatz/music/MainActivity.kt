@@ -3,6 +3,9 @@ package com.creatz.music
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.media.MediaMetadata
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -265,6 +268,75 @@ fun CREATZ() {
         runCatching { created.start() }.onFailure {
             playbackMessage = "Unable to play this audio file."
             stopPlayback()
+        }
+    }
+
+    val mediaSession = remember {
+        MediaSession(ctx, "CREATZ").apply {
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            isActive = true
+        }
+    }
+
+    DisposableEffect(mediaSession) {
+        mediaSession.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() {
+                activeDemoUri?.let { playDemo(it) }
+            }
+            override fun onPause() {
+                runCatching { player?.pause() }
+                playingUri = null
+            }
+            override fun onStop() {
+                stopPlayback()
+            }
+            override fun onSeekTo(pos: Long) {
+                runCatching { player?.seekTo(pos.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()) }
+                playerPosition = pos.toInt().coerceAtLeast(0)
+            }
+        })
+        onDispose {
+            mediaSession.isActive = false
+            mediaSession.release()
+        }
+    }
+
+    LaunchedEffect(activeDemoUri, playingUri, playerPosition, playerDuration, projects) {
+        val current = projects.asSequence().flatMap { project ->
+            project.songs.asSequence().flatMap { song ->
+                song.demos.asSequence().map { demo -> Triple(project, song, demo) }
+            }
+        }.firstOrNull { it.third.uri == activeDemoUri }
+
+        if (current == null) {
+            mediaSession.setMetadata(null)
+            mediaSession.setPlaybackState(
+                PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, 0L, 0f).build()
+            )
+        } else {
+            mediaSession.setMetadata(
+                MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, current.third.name)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, current.second.name)
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM, current.first.name)
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION, playerDuration.toLong())
+                    .build()
+            )
+            val state = when {
+                playingUri == activeDemoUri -> PlaybackState.STATE_PLAYING
+                player != null -> PlaybackState.STATE_PAUSED
+                else -> PlaybackState.STATE_STOPPED
+            }
+            mediaSession.setPlaybackState(
+                PlaybackState.Builder()
+                    .setActions(
+                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+                            PlaybackState.ACTION_SEEK_TO
+                    )
+                    .setState(state, playerPosition.toLong(), if (state == PlaybackState.STATE_PLAYING) 1f else 0f)
+                    .build()
+            )
         }
     }
 
