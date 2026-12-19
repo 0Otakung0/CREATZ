@@ -1,6 +1,7 @@
 package com.creatz.music
 
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -105,6 +106,47 @@ fun CREATZ() {
     var genre by remember { mutableStateOf("Alternative R&B") }
     var concept by remember { mutableStateOf("") }
     var songName by remember { mutableStateOf("") }
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playingUri by remember { mutableStateOf<String?>(null) }
+    var playbackMessage by remember { mutableStateOf<String?>(null) }
+    var editingUri by remember { mutableStateOf<String?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editNote by remember { mutableStateOf("") }
+    var showDemoEditor by remember { mutableStateOf(false) }
+
+    fun stopPlayback() {
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        playingUri = null
+    }
+
+    fun playDemo(uri: String) {
+        if (playingUri == uri) { stopPlayback(); return }
+        stopPlayback()
+        playbackMessage = null
+        val created = runCatching { MediaPlayer.create(ctx, Uri.parse(uri)) }.getOrNull()
+        if (created == null) { playbackMessage = "This audio file could not be opened."; return }
+        player = created
+        playingUri = uri
+        created.setOnCompletionListener {
+            runCatching { it.release() }
+            if (playingUri == uri) { player = null; playingUri = null }
+        }
+        runCatching { created.start() }.onFailure {
+            playbackMessage = "Unable to play this audio file."
+            stopPlayback()
+        }
+    }
+
+    fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
+        projects = projects.map { project ->
+            project.copy(songs = project.songs.map { song ->
+                song.copy(demos = song.demos.map { demo -> if (demo.uri == uri) transform(demo) else demo })
+            })
+        }
+        save()
+    }
 
     fun save() {
         val arr = JSONArray()
@@ -314,9 +356,22 @@ fun CREATZ() {
                                     Text(demo.name, fontWeight = FontWeight.SemiBold)
                                     Text("$song  •  $album", color = muted, style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (demo.favorite) Icon(Icons.Default.Favorite, "Favorite", tint = accent)
+                                IconButton(onClick = { playDemo(demo.uri) }) {
+                                    Icon(if (playingUri == demo.uri) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                        if (playingUri == demo.uri) "Stop demo" else "Play demo", tint = accent)
+                                }
+                                IconButton(onClick = { updateDemo(demo.uri) { it.copy(favorite = !it.favorite) } }) {
+                                    Icon(if (demo.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        "Toggle favorite", tint = if (demo.favorite) accent else muted)
+                                }
+                                IconButton(onClick = {
+                                    editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
+                                }) { Icon(Icons.Default.Edit, "Edit demo", tint = muted) }
                             }
+                            if (demo.note.isNotBlank()) Text(demo.note, color = muted,
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
                         }
+                        if (playbackMessage != null) Text(playbackMessage!!, color = accent, style = MaterialTheme.typography.bodySmall)
                     }
                     else -> {
                         Text("Your library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -328,6 +383,26 @@ fun CREATZ() {
                     }
                 }
             }
+        }
+        if (showDemoEditor) {
+            AlertDialog(
+                onDismissRequest = { showDemoEditor = false },
+                title = { Text("Edit demo version") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(editName, { editName = it }, label = { Text("Version name") }, singleLine = true)
+                        OutlinedTextField(editNote, { editNote = it }, label = { Text("Notes") }, minLines = 3)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val uri = editingUri
+                        if (uri != null && editName.isNotBlank()) updateDemo(uri) { it.copy(name = editName.trim(), note = editNote.trim()) }
+                        showDemoEditor = false
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { showDemoEditor = false }) { Text("Cancel") } }
+            )
         }
         if (showDialog) {
             AlertDialog(
