@@ -37,18 +37,29 @@ object Mp3MetadataEditor {
         val source = copySource(context, uri)
         try {
             val mp3 = Mp3File(source.absolutePath)
-            if (!mp3.hasId3v2Tag() && !mp3.hasId3v1Tag()) {
-                return Mp3Metadata()
+            if (mp3.hasId3v2Tag()) {
+                val tag = mp3.id3v2Tag
+                return Mp3Metadata(
+                    title = tag.title ?: "",
+                    artist = tag.artist ?: "",
+                    album = tag.album ?: "",
+                    genre = tag.genreDescription ?: "",
+                    year = tag.year ?: "",
+                    track = tag.track ?: ""
+                )
             }
-            val tag = if (mp3.hasId3v2Tag()) mp3.id3v2Tag else null
-            return Mp3Metadata(
-                title = tag?.title ?: "",
-                artist = tag?.artist ?: "",
-                album = tag?.album ?: "",
-                genre = tag?.genreDescription ?: "",
-                year = tag?.year ?: "",
-                track = tag?.track ?: ""
-            )
+            if (mp3.hasId3v1Tag()) {
+                val tag = mp3.id3v1Tag
+                return Mp3Metadata(
+                    title = tag.title ?: "",
+                    artist = tag.artist ?: "",
+                    album = tag.album ?: "",
+                    genre = tag.genreDescription ?: "",
+                    year = tag.year ?: "",
+                    track = ""
+                )
+            }
+            return Mp3Metadata()
         } finally {
             source.delete()
         }
