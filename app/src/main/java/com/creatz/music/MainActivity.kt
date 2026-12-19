@@ -197,8 +197,7 @@ fun CREATZ() {
     var analysisError by remember { mutableStateOf<String?>(null) }
 
     fun stopPlayback() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
+        runCatching { player?.stop() }        runCatching { player?.release() }
         player = null
         playingUri = null
     }
@@ -397,8 +396,7 @@ fun CREATZ() {
                     } ?: throw IllegalStateException("Could not open the selected backup.")
                     val metadata = JSONObject(metadataText ?: throw IllegalArgumentException("backup.json was not found."))
                     if (metadata.optString("format") != "CREATZ_BACKUP" || metadata.optInt("version") != 1) {
-                        throw IllegalArgumentException("This backup format is not supported.")
-                    }
+                        throw IllegalArgumentException("This backup format is not supported.")                    }
                     val restoredProjects = metadata.getJSONArray("projects")
                     for (i in 0 until restoredProjects.length()) {
                         val projectObject = restoredProjects.getJSONObject(i)
@@ -427,7 +425,8 @@ fun CREATZ() {
                         throw IllegalStateException("Could not save restored projects.")
                     }
                     mainHandler.post {
-                        projects = parseProjects(restoredJson)                        opened = -1
+                        projects = parseProjects(restoredJson)
+                        opened = -1
                         page = 0
                         compareA = null
                         compareB = null
@@ -597,8 +596,7 @@ fun CREATZ() {
                         else if (filteredSongs.isEmpty()) Placeholder("No matching tracks", "Try another title, lyric, genre or status.")
                         filteredSongs.forEach { (i, s) ->
                             Column(
-                                Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                    .background(card, RoundedCornerShape(16.dp)).padding(14.dp)
+                                Modifier.fillMaxWidth().padding(bottom = 10.dp)                                    .background(card, RoundedCornerShape(16.dp)).padding(14.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -626,7 +624,8 @@ fun CREATZ() {
                                 }
                                 s.demos.forEachIndexed { versionIndex, d ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(top = 8.dp),                                        verticalAlignment = Alignment.CenterVertically
+                                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(18.dp))
                                         Text(
@@ -797,8 +796,7 @@ fun CREATZ() {
                             Text("Restore from backup")
                         }
                         if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                        if (backupMessage != null) Text(backupMessage!!, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp))
-                        Heading("Creative tools")
+                        if (backupMessage != null) Text(backupMessage!!, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp))                        Heading("Creative tools")
                         Placeholder("Lyrics & notes", "Keep writing, stories and production notes together.")
                         Placeholder("Moodboard", "Collect the visual direction for your next project.")
                         Placeholder("Archive", "Completed ideas can live here.")
@@ -829,7 +827,8 @@ fun CREATZ() {
                 onDismissRequest = { showTrackEditor = false },
                 title = { Text("Track details") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {                        OutlinedTextField(trackGenre, { trackGenre = it }, label = { Text("Genre") }, singleLine = true)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(trackGenre, { trackGenre = it }, label = { Text("Genre") }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(trackBpm, { trackBpm = it.filter { ch -> ch.isDigit() }.take(3) }, label = { Text("BPM") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(trackKey, { trackKey = it }, label = { Text("Key") }, modifier = Modifier.weight(1f), singleLine = true)
