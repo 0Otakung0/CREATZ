@@ -1165,7 +1165,7 @@ fun CREATZ() {
                             release.kind == "Album" && release.stage.equals("Completed", ignoreCase = true)
                         }
                         if (completedReleases.isEmpty()) {
-                            Placeholder("No finished releases yet", "When every track in an album or single reaches Mastered, it will appear here.")
+                            Placeholder("No finished albums yet", "Set an album stage to Completed in Editz and it will appear here.")
                         } else {
                             completedReleases.forEach { (releaseIndex, release) ->
                                 ProjectRow(release, releaseIndex) { opened = releaseIndex; page = 1 }
@@ -1817,6 +1817,7 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
             Text(p.name, fontWeight = FontWeight.SemiBold)
             val totalDemos = p.songs.sumOf { it.demos.size }
             Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
+            Text("Stage · ${p.stage}", color = accent, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
