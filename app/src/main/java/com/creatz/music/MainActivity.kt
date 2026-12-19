@@ -1681,11 +1681,12 @@ private fun CREATZMainContent() {
                             }
                             val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
                                 LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
+                                    .filter { it.text.isNotBlank() }
+                            }
+                            val activeLyricIndex = lyricLines.indexOfLast { line ->
+                                line.startMs != null && line.startMs <= playerPosition.toLong()
                             }
                             if (current.second.lyrics.isNotBlank()) {
-                                val activeLyricIndex = lyricLines.indexOfLast { line ->
-                                    line.startMs != null && line.startMs <= playerPosition.toLong()
-                                }
                                 Spacer(Modifier.height(24.dp))
                                 Column(
                                     Modifier.fillMaxWidth().background(Color(0xFF211E26), RoundedCornerShape(20.dp)).padding(18.dp)
@@ -1705,14 +1706,26 @@ private fun CREATZMainContent() {
                                     if (lyricLines.isEmpty()) {
                                         Text("No readable lyric lines found.", color = muted)
                                     } else {
-                                        lyricLines.forEachIndexed { index, line ->
+                                        val previewStart = if (activeLyricIndex >= 0) (activeLyricIndex - 1).coerceAtLeast(0) else 0
+                                        val previewEnd = minOf(lyricLines.size, previewStart + 3)
+                                        lyricLines.subList(previewStart, previewEnd).forEachIndexed { offset, line ->
+                                            val index = previewStart + offset
                                             val isActive = line.startMs != null && index == activeLyricIndex
                                             Text(
-                                                line.text.ifBlank { "♪" },
-                                                color = if (isActive) Color.White else muted,
-                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                                style = if (isActive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)
+                                                line.text,
+                                                color = if (isActive) Color.White else Color.White.copy(alpha = 0.58f),
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = if (isActive) 19.sp else 16.sp,
+                                                lineHeight = if (isActive) 26.sp else 23.sp,
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                                            )
+                                        }
+                                        if (lyricLines.size > 3) {
+                                            Text(
+                                                if (activeLyricIndex >= 0) "Showing the current part" else "Preview · ${lyricLines.size} lines",
+                                                color = muted,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(top = 5.dp)
                                             )
                                         }
                                     }
@@ -1766,33 +1779,35 @@ private fun CREATZMainContent() {
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 modifier = Modifier.padding(top = 4.dp)
                                             )
-                                            Spacer(Modifier.height(26.dp))
+                                            Spacer(Modifier.height(18.dp))
                                             LazyColumn(
                                                 state = lyricsListState,
                                                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                                                contentPadding = PaddingValues(top = 28.dp, bottom = 44.dp)
+                                                contentPadding = PaddingValues(top = 88.dp, bottom = 112.dp)
                                             ) {
                                                 itemsIndexed(lyricLines) { index, line ->
-                                                    val isActive = line.startMs != null && index == activeLyricIndex
-                                                    val isPast = line.startMs != null && activeLyricIndex >= 0 && index < activeLyricIndex
+                                                    val isSynced = line.startMs != null
+                                                    val isActive = isSynced && index == activeLyricIndex
+                                                    val isPast = isSynced && activeLyricIndex >= 0 && index < activeLyricIndex
                                                     Text(
                                                         line.text,
                                                         color = when {
                                                             isActive -> Color.White
-                                                            isPast -> Color.White.copy(alpha = 0.38f)
-                                                            else -> Color.White.copy(alpha = 0.62f)
+                                                            isPast -> Color.White.copy(alpha = 0.30f)
+                                                            isSynced -> Color.White.copy(alpha = 0.58f)
+                                                            else -> Color.White.copy(alpha = 0.88f)
                                                         },
-                                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                                        fontSize = if (isActive) 31.sp else 25.sp,
-                                                        lineHeight = if (isActive) 39.sp else 33.sp,
+                                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                        fontSize = if (isActive) 34.sp else 26.sp,
+                                                        lineHeight = if (isActive) 43.sp else 36.sp,
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .clickable(enabled = line.startMs != null) {
+                                                            .clickable(enabled = isSynced) {
                                                                 val target = line.startMs ?: return@clickable
                                                                 player?.seekTo(target)
                                                                 playerPosition = target.toInt().coerceAtLeast(0)
                                                             }
-                                                            .padding(vertical = 12.dp)
+                                                            .padding(vertical = 15.dp)
                                                     )
                                                 }
                                             }
