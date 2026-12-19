@@ -75,7 +75,9 @@ object LyricsParser {
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> {
-                    if (parser.name.substringAfter(':').equals("p", ignoreCase = true)) {
+                    val tagName = parser.name.substringAfter(':')
+                    if (inParagraph && tagName.equals("br", ignoreCase = true)) paragraphText.append('\n')
+                    if (tagName.equals("p", ignoreCase = true)) {
                         inParagraph = true
                         paragraphStart = parseTtmlTime(attribute("begin"))
                         paragraphEnd = parseTtmlTime(attribute("end"))
@@ -90,7 +92,9 @@ object LyricsParser {
                 }
                 XmlPullParser.END_TAG -> {
                     if (parser.name.substringAfter(':').equals("p", ignoreCase = true) && inParagraph) {
-                        val text = paragraphText.toString().replace(Regex("\\s+"), " ").trim()
+                        val text = paragraphText.toString().replace("\\r\\n", "\\n")
+                            .lines().map { it.replace(Regex("[\\t ]+"), " ").trim() }
+                            .filter { it.isNotEmpty() }.joinToString("\\n")
                         if (text.isNotBlank()) lines += LyricLine(paragraphStart, text)
                         inParagraph = false
                         paragraphStart = null

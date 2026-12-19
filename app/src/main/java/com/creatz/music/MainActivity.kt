@@ -1251,7 +1251,7 @@ private fun CREATZMainContent() {
                                         when (analysisStates[demo.uri]) {
                                             "Analyzing…" -> Text("Analyzing key & BPM…", color = muted, style = MaterialTheme.typography.labelSmall)
                                             "Ready" -> analysisResults[demo.uri]?.let { result ->
-                                                Text("${result.keyLabel}  •  ${result.bpm} BPM" +
+                                                Text("${result.keyLabel}  •  ${result.bpm} BPM" + (result.camelot.takeIf { it.isNotBlank() }?.let { "  •  $it" } ?: "") +
                                                     if (showConfidence) "  •  Key ${result.keyConfidence}% / BPM ${result.bpmConfidence}%" else "",
                                                     color = accent, style = MaterialTheme.typography.labelMedium)
                                             }
@@ -1900,7 +1900,7 @@ private fun CREATZMainContent() {
                         analysisError?.let { Text(it, color = accent) }
                         analysisResult?.let { result ->
                             Text(result.keyLabel, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                            Text("${result.bpm} BPM", style = MaterialTheme.typography.titleLarge, color = accent)
+                            Text("${result.bpm} BPM${result.camelot.takeIf { it.isNotBlank() }?.let { "  •  $it" } ?: ""}", style = MaterialTheme.typography.titleLarge, color = accent)
                             Text("Key estimate confidence: ${result.keyConfidence}%  •  Tempo estimate confidence: ${result.bpmConfidence}%", color = muted, style = MaterialTheme.typography.bodySmall)
                             Text("Estimates can vary with short intros, changing tempo, heavy percussion or ambiguous harmony.", color = muted, style = MaterialTheme.typography.bodySmall)
                         }
