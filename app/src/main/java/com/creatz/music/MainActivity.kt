@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -261,6 +262,9 @@ private fun CREATZMainContent() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var opened by remember { mutableIntStateOf(-1) }
     var selectedTrack by remember { mutableIntStateOf(-1) }
+    BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
+        if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
+    }
     var showDialog by remember { mutableStateOf(false) }
     var projectKind by remember { mutableStateOf("Album") }
     var projectFilter by remember { mutableStateOf("All") }
@@ -883,7 +887,8 @@ private fun CREATZMainContent() {
                         }
                     }
                     NavigationBar(containerColor = card) {
-                    listOf("Home", "CREATZ", "Demo Library", "Library", "Settings").forEachIndexed { i, label ->
+                    listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
+                        val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 3; else -> 4 }
                         val icon = when (i) {
                             0 -> Icons.Default.Home
                             1 -> Icons.Default.Album
@@ -892,8 +897,8 @@ private fun CREATZMainContent() {
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
-                            selected = page == i,
-                            onClick = { page = i; opened = -1; selectedTrack = -1 },
+                            selected = page == targetPage,
+                            onClick = { page = targetPage; opened = -1; selectedTrack = -1 },
                             icon = { Icon(icon, label) },
                             label = { Text(label) },
                             colors = NavigationBarItemDefaults.colors(
@@ -937,6 +942,9 @@ private fun CREATZMainContent() {
                         Heading("Recently worked on")
                         if (projects.isEmpty()) Placeholder("Your first release starts here", "Create an album or a single to collect tracks and demos.")
                         projects.take(4).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
+                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
+                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Demo Library")
+                        }
                         Spacer(Modifier.height(18.dp))
                         Heading("Quick capture")
                         Placeholder("Catch an idea", "Start a project and add your first track.")
@@ -1730,7 +1738,7 @@ private fun CREATZMainContent() {
                             concept = ""
                             showDialog = false
                             page = 2
-                            opened = projects.lastIndex
+                            opened = -1
                             selectedTrack = -1
                         }
                     }) { Text("Create") }
