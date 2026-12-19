@@ -438,6 +438,34 @@ private fun CREATZMainContent() {
         prefs.edit().putString("projects", serializeProjects(projects)).apply()
     }
 
+    fun reorderTrack(projectIndex: Int, fromIndex: Int, toIndex: Int) {
+        if (projectIndex !in projects.indices) return
+        val songs = projects[projectIndex].songs.toMutableList()
+        if (fromIndex !in songs.indices || toIndex !in songs.indices || fromIndex == toIndex) return
+        val track = songs.removeAt(fromIndex)
+        songs.add(toIndex, track)
+        projects = projects.toMutableList().also { list ->
+            list[projectIndex] = list[projectIndex].copy(songs = songs)
+        }
+        save()
+    }
+
+    fun moveTrackToProject(sourceProjectIndex: Int, trackIndex: Int, targetProjectIndex: Int) {
+        if (sourceProjectIndex !in projects.indices || targetProjectIndex !in projects.indices ||
+            sourceProjectIndex == targetProjectIndex || trackIndex !in projects[sourceProjectIndex].songs.indices ||
+            projects[targetProjectIndex].kind != "Album") return
+        val updated = projects.toMutableList()
+        val sourceSongs = updated[sourceProjectIndex].songs.toMutableList()
+        val track = sourceSongs.removeAt(trackIndex)
+        val targetSongs = updated[targetProjectIndex].songs.toMutableList()
+        targetSongs.add(track)
+        updated[sourceProjectIndex] = updated[sourceProjectIndex].copy(songs = sourceSongs)
+        updated[targetProjectIndex] = updated[targetProjectIndex].copy(songs = targetSongs)
+        projects = updated
+        selectedTrack = -1
+        save()
+    }
+
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
         projects = projects.map { project ->
             project.copy(songs = project.songs.map { song ->
@@ -511,6 +539,9 @@ private fun CREATZMainContent() {
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showEditz by remember { mutableStateOf(false) }
+    var showMoveTrackDialog by remember { mutableStateOf(false) }
+    var movingTrackIndex by remember { mutableIntStateOf(-1) }
+    var moveTargetProjectIndex by remember { mutableIntStateOf(-1) }
     var editReleaseName by remember { mutableStateOf("") }
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
@@ -1269,6 +1300,21 @@ private fun CREATZMainContent() {
                                             Text(track.name, fontWeight = FontWeight.SemiBold)
                                             Text("${track.demos.size} demo(s)  ·  ${track.status}", color = muted, style = MaterialTheme.typography.bodySmall)
                                         }
+                                        IconButton(
+                                            enabled = index > 0,
+                                            onClick = { reorderTrack(opened, index, index - 1) }
+                                        ) { Icon(Icons.Default.ArrowUpward, "Move track up", tint = if (index > 0) muted else muted.copy(alpha = 0.35f)) }
+                                        IconButton(
+                                            enabled = index < project.songs.lastIndex,
+                                            onClick = { reorderTrack(opened, index, index + 1) }
+                                        ) { Icon(Icons.Default.ArrowDownward, "Move track down", tint = if (index < project.songs.lastIndex) muted else muted.copy(alpha = 0.35f)) }
+                                        IconButton(
+                                            onClick = {
+                                                movingTrackIndex = index
+                                                moveTargetProjectIndex = projects.indices.firstOrNull { it != opened && projects[it].kind == "Album" } ?: -1
+                                                showMoveTrackDialog = true
+                                            }
+                                        ) { Icon(Icons.Default.DriveFileMove, "Move track to another album", tint = accent) }
                                         Icon(Icons.Default.ChevronRight, null, tint = muted)
                                     }
                                 }
@@ -1367,13 +1413,25 @@ private fun CREATZMainContent() {
                                 )
                             }
                         }
-                        OutlinedButton(
-                            onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Image, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (editReleaseCoverUri.isBlank()) "Add album artwork" else "Change album artwork")
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CoverArt(editReleaseCoverUri, Modifier.size(84.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("ALBUM ARTWORK", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text(if (editReleaseCoverUri.isBlank()) "No artwork selected" else "Artwork selected", color = muted, style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(
+                                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Image, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (editReleaseCoverUri.isBlank()) "Choose artwork" else "Change artwork")
+                                }
+                                if (editReleaseCoverUri.isNotBlank()) {
+                                    TextButton(onClick = { editReleaseCoverUri = "" }, modifier = Modifier.align(Alignment.Start)) {
+                                        Text("Remove artwork", color = muted)
+                                    }
+                                }
+                            }
                         }
                         Text("Choose an image from your device's photo library.", color = muted, style = MaterialTheme.typography.bodySmall)
                     }
@@ -1396,6 +1454,54 @@ private fun CREATZMainContent() {
                     }) { Text("Save") }
                 },
                 dismissButton = { TextButton(onClick = { showEditz = false }) { Text("Cancel") } }
+            )
+        }
+        if (showMoveTrackDialog && opened in projects.indices && movingTrackIndex in projects[opened].songs.indices) {
+            val destinationAlbums = projects.indices.filter { it != opened && projects[it].kind == "Album" }
+            AlertDialog(
+                onDismissRequest = { showMoveTrackDialog = false; movingTrackIndex = -1 },
+                title = { Text("Move track to album") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Move “${projects[opened].songs[movingTrackIndex].name}” to:", color = muted)
+                        if (destinationAlbums.isEmpty()) {
+                            Text("Create another album in Demo Library first.", color = muted)
+                        } else {
+                            destinationAlbums.forEach { targetIndex ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { moveTargetProjectIndex = targetIndex }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = moveTargetProjectIndex == targetIndex,
+                                        onClick = { moveTargetProjectIndex = targetIndex }
+                                    )
+                                    Column(Modifier.padding(start = 8.dp)) {
+                                        Text(projects[targetIndex].name, fontWeight = FontWeight.SemiBold)
+                                        Text("${projects[targetIndex].songs.size} tracks", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = moveTargetProjectIndex in destinationAlbums,
+                        onClick = {
+                            moveTrackToProject(opened, movingTrackIndex, moveTargetProjectIndex)
+                            showMoveTrackDialog = false
+                            movingTrackIndex = -1
+                            moveTargetProjectIndex = -1
+                        }
+                    ) { Text("Move track") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showMoveTrackDialog = false; movingTrackIndex = -1 }) { Text("Cancel") }
+                }
             )
         }
         if (showRestoreConfirm) {
