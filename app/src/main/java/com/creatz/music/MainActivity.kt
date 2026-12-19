@@ -546,6 +546,8 @@ private fun CREATZMainContent() {
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
     var editReleaseCoverUri by remember { mutableStateOf("") }
+    var artworkBusy by remember { mutableStateOf(false) }
+    var artworkError by remember { mutableStateOf<String?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
 
     DisposableEffect(backupExecutor) {
@@ -724,10 +726,24 @@ private fun CREATZMainContent() {
     }
 
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        val albumIndex = opened
-        if (uri != null && albumIndex in projects.indices) {
-            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            editReleaseCoverUri = uri.toString()
+        if (uri != null) {
+            artworkBusy = true
+            artworkError = null
+            backupExecutor.execute {
+                val savedArtwork = runCatching {
+                    val artworkDirectory = File(ctx.filesDir, "album_artwork").apply { mkdirs() }
+                    val artworkFile = File(artworkDirectory, "cover_${System.currentTimeMillis()}.img")
+                    val input = ctx.contentResolver.openInputStream(uri)
+                        ?: throw IllegalStateException("The selected image could not be opened.")
+                    input.use { source -> artworkFile.outputStream().use { target -> source.copyTo(target) } }
+                    Uri.fromFile(artworkFile).toString()
+                }
+                mainHandler.post {
+                    artworkBusy = false
+                    savedArtwork.onSuccess { editReleaseCoverUri = it }
+                        .onFailure { artworkError = it.message ?: "Could not save the selected artwork." }
+                }
+            }
         }
     }
 
@@ -1282,6 +1298,7 @@ private fun CREATZMainContent() {
                                         TextButton(onClick = {
                                             editReleaseName = project.name; editReleaseGenre = project.genre
                                             editReleaseDescription = project.concept; editReleaseCoverUri = project.coverUri
+                                            artworkBusy = false; artworkError = null
                                             editReleaseStage = project.stage; showEditz = true
                                         }) { Text("Edit project", color = accent, fontWeight = FontWeight.Bold) }
                                     }
@@ -1399,7 +1416,10 @@ private fun CREATZMainContent() {
                 onDismissRequest = { showEditz = false },
                 title = { Text("Edit release · Editz") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
                         OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
                         OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
@@ -1420,14 +1440,22 @@ private fun CREATZMainContent() {
                                 Text(if (editReleaseCoverUri.isBlank()) "No artwork selected" else "Artwork selected", color = muted, style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(
                                     onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    enabled = !artworkBusy,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(Icons.Default.Image, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (editReleaseCoverUri.isBlank()) "Choose artwork" else "Change artwork")
+                                    if (artworkBusy) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Saving artwork…")
+                                    } else {
+                                        Icon(Icons.Default.Image, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(if (editReleaseCoverUri.isBlank()) "Choose artwork" else "Change artwork")
+                                    }
                                 }
+                                artworkError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
                                 if (editReleaseCoverUri.isNotBlank()) {
-                                    TextButton(onClick = { editReleaseCoverUri = "" }, modifier = Modifier.align(Alignment.Start)) {
+                                    TextButton(onClick = { editReleaseCoverUri = "" }, enabled = !artworkBusy, modifier = Modifier.align(Alignment.Start)) {
                                         Text("Remove artwork", color = muted)
                                     }
                                 }
@@ -1437,7 +1465,7 @@ private fun CREATZMainContent() {
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !artworkBusy, onClick = {
                         if (opened in projects.indices && editReleaseName.isNotBlank()) {
                             projects = projects.toMutableList().also { list ->
                                 list[opened] = list[opened].copy(
