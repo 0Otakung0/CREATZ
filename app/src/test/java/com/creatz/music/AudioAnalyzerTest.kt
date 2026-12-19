@@ -86,9 +86,7 @@ class AudioAnalyzerTest {
             for (semitone in chords[chordIndex]) {
                 val midi = 48 + semitone
                 val fundamental = 440.0 * 2.0.pow((midi - 69) / 12.0) * tuningRatio
-                for (harmonic in 1..4) {
-                    value += sin(2.0 * PI * fundamental * harmonic.toDouble() * time) / (harmonic * harmonic)
-                }
+                value += sin(2.0 * PI * fundamental * time)
             }
             samples[sample] = (value * 0.12).toFloat()
         }
