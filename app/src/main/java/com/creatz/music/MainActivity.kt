@@ -503,6 +503,14 @@ private fun CREATZMainContent() {
                 result.onSuccess {
                     analysisResults[uri] = it
                     analysisStates[uri] = "Ready"
+                    projects = projects.map { project ->
+                        project.copy(songs = project.songs.map { song ->
+                            if (song.demos.any { demo -> demo.uri == uri }) {
+                                song.copy(bpm = it.bpm.toString(), musicalKey = it.keyLabel)
+                            } else song
+                        })
+                    }
+                    save()
                     if (showDialog && analyzingUri == uri) analysisResult = it
                 }.onFailure {
                     val message = it.message ?: "Could not analyze this audio file."
