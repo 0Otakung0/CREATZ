@@ -224,6 +224,7 @@ fun CREATZ() {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var backupBusy by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
 
     DisposableEffect(backupExecutor) {
         onDispose { backupExecutor.shutdown() }
@@ -694,7 +695,7 @@ fun CREATZ() {
                             Text("Create full backup")
                         }
                         OutlinedButton(
-                            onClick = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            onClick = { showRestoreConfirm = true },
                             enabled = !backupBusy,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -711,6 +712,24 @@ fun CREATZ() {
                     }
                 }
             }
+        }
+        if (showRestoreConfirm) {
+            AlertDialog(
+                onDismissRequest = { showRestoreConfirm = false },
+                title = { Text("Replace current library?") },
+                text = {
+                    Text("Restoring a backup replaces the albums and tracks currently stored in CREATZ. Create a backup first if you want to keep the current version.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showRestoreConfirm = false
+                        restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                    }) { Text("Choose backup") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRestoreConfirm = false }) { Text("Cancel") }
+                }
+            )
         }
         if (showTrackEditor) {
             AlertDialog(
