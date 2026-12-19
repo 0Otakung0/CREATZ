@@ -172,7 +172,7 @@ object AudioAnalyzer {
         }
     }
 
-    private fun detectBpm(samples: FloatArray): Pair<Int, Int> {
+    internal fun detectBpm(samples: FloatArray): Pair<Int, Int> {
         val hop = 256
         val frameCount = samples.size / hop
         require(frameCount >= 8) { "Not enough audio data to estimate tempo." }
@@ -246,11 +246,10 @@ object AudioAnalyzer {
         } else 0.0
         val refinedLag = bestLag + adjustment
         val rawBpm = 60.0 * TARGET_RATE / (refinedLag * hop)
-        val normalizedBpm = when {
-            rawBpm < 75.0 -> rawBpm * 2.0
-            rawBpm > 150.0 -> rawBpm / 2.0
-            else -> rawBpm
-        }.coerceIn(60.0, 200.0)
+        // Preserve the measured tempo instead of blindly folding values toward 75–150 BPM.
+        // The previous rule doubled genuine slow tempos (for example 70 BPM) and halved
+        // genuine fast tempos (for example 180 BPM), creating systematic octave errors.
+        val normalizedBpm = rawBpm.coerceIn(60.0, 200.0)
 
         // Confidence compares the selected peak with other distinct local peaks, not adjacent bins.
         var secondPeak = 0.0
