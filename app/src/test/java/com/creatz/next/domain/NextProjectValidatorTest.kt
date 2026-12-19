@@ -74,4 +74,18 @@ class NextProjectValidatorTest {
         assertEquals(1, issues.size)
         assertTrue(issues.single().contains("has no audio reference"))
     }
+    @Test
+    fun blankReleaseTitleIsRejected() {
+        val release = NextRelease(
+            id = "release-1",
+            title = " ",
+            createdAtEpochMillis = 1L
+        )
+
+        assertTrue(
+            NextProjectValidator.validate(release)
+                .contains("Release title must not be blank.")
+        )
+    }
+
 }
