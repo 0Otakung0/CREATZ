@@ -27,7 +27,7 @@ jobs:
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - name: Compile Kotlin sources
-        run: gradle --stacktrace :app:compileDebugKotlin
+        run: gradle --stacktrace :app:testDebugUnitTest :app:compileDebugKotlin
       - name: Configure app signing (stable or preview)
         env:
           CREATZ_KEYSTORE_BASE64: ${{ secrets.CREATZ_KEYSTORE_BASE64 }}
