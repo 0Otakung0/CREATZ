@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1137,7 +1138,14 @@ private fun CREATZMainContent() {
                                 }
                             }
                         }
-                        projects.take(3).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
+                        projects.take(3).forEachIndexed { i, p ->
+                            ProjectRow(
+                                p,
+                                i,
+                                onClick = { opened = i; selectedTrack = -1; page = 2 },
+                                onLongClick = { infoProjectIndex = i }
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
@@ -2381,6 +2389,7 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectRow(
     p: Project,
