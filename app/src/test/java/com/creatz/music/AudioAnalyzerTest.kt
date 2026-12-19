@@ -143,17 +143,19 @@ class BackupArtworkExtensionTest {
         assertEquals("jpg", backupArtworkExtension("cover.png", "image/jpeg"))
         assertEquals("png", backupArtworkExtension("cover.jpg", "image/png"))
         assertEquals("webp", backupArtworkExtension("cover.webp", "image/webp"))
+        assertEquals("gif", backupArtworkExtension("cover.gif", "image/gif"))
     }
 
     @Test
     fun displayNameProvidesFallbackWhenMimeTypeIsUnavailable() {
         assertEquals("jpeg", backupArtworkExtension("Cover.JPEG", null))
         assertEquals("png", backupArtworkExtension("artwork.png", "application/octet-stream"))
+        assertEquals("gif", backupArtworkExtension("animation.gif", "application/octet-stream"))
     }
 
     @Test
     fun unknownArtworkTypeUsesNeutralExtension() {
-        assertEquals("img", backupArtworkExtension("cover.gif", "image/gif"))
+        assertEquals("img", backupArtworkExtension("cover.avif", "image/avif"))
         assertEquals("img", backupArtworkExtension(null, null))
         assertEquals("img", backupArtworkExtension("cover", null))
     }
