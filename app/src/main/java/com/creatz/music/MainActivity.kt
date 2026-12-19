@@ -793,6 +793,11 @@ private fun CREATZMainContent() {
                                     }
                                 }
                             }
+                            if (skippedAudio > 0) {
+                                throw IllegalStateException(
+                                    "Backup stopped because $skippedAudio audio file(s) could not be read. Restore access to those files and try again."
+                                )
+                            }
                             val metadata = JSONObject()
                                 .put("format", "CREATZ_BACKUP")
                                 .put("version", 1)
@@ -883,6 +888,8 @@ private fun CREATZMainContent() {
                                                     }
                                                 }
                                                 stagedEntries[entry.name] = target
+                                            } else {
+                                                throw IllegalArgumentException("Backup contains an unsupported file entry.")
                                             }
                                         }
                                     }
