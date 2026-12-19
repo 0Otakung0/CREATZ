@@ -312,7 +312,7 @@ fun CREATZ() {
                                     val fileName = entry.name.substringAfterLast('/')
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                     if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
-                                        val target = File(audioDirectory, "${System.currentTimeMillis()}_$fileName")
+                                        val target = File.createTempFile("creatz_", "_$fileName", audioDirectory)
                                         target.outputStream().buffered().use { out ->
                                             val buffer = ByteArray(16 * 1024)
                                             var count = zip.read(buffer)
