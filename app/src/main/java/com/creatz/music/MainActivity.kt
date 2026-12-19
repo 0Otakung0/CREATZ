@@ -114,6 +114,8 @@ fun CREATZ() {
     var editName by remember { mutableStateOf("") }
     var editNote by remember { mutableStateOf("") }
     var showDemoEditor by remember { mutableStateOf(false) }
+    var compareA by remember { mutableStateOf<String?>(null) }
+    var compareB by remember { mutableStateOf<String?>(null) }
 
     fun stopPlayback() {
         runCatching { player?.stop() }
@@ -350,6 +352,25 @@ fun CREATZ() {
                             }
                         }
                         if (demos.isEmpty()) Placeholder("No demos yet", "Open an album, add a track, then attach one or more audio files.")
+                        if (demos.isNotEmpty()) {
+                            val selectedA = demos.firstOrNull { it.third.uri == compareA }
+                            val selectedB = demos.firstOrNull { it.third.uri == compareB }
+                            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp)) {
+                                Text("A/B COMPARISON", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(8.dp))
+                                Text("A: ${selectedA?.third?.name ?: "Choose a version"}", fontWeight = FontWeight.SemiBold)
+                                Text("B: ${selectedB?.third?.name ?: "Choose another version"}", color = muted)
+                                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { compareA?.let { playDemo(it) } }, enabled = selectedA != null, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.PlayArrow, null); Text(" Play A")
+                                    }
+                                    OutlinedButton(onClick = { compareB?.let { playDemo(it) } }, enabled = selectedB != null, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.PlayArrow, null); Text(" Play B")
+                                    }
+                                }
+                                if (compareA != null && compareA == compareB) Text("Choose two different versions for a useful comparison.", color = accent, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         demos.forEach { (album, song, demo) ->
                             Row(
                                 Modifier.fillMaxWidth().padding(bottom = 10.dp)
@@ -372,6 +393,10 @@ fun CREATZ() {
                                 IconButton(onClick = {
                                     editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
                                 }) { Icon(Icons.Default.Edit, "Edit demo", tint = muted) }
+                            }
+                            Row(Modifier.fillMaxWidth().padding(start = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { compareA = demo.uri }) { Text(if (compareA == demo.uri) "✓ A selected" else "Set as A") }
+                                TextButton(onClick = { compareB = demo.uri }) { Text(if (compareB == demo.uri) "✓ B selected" else "Set as B") }
                             }
                             if (demo.note.isNotBlank()) Text(demo.note, color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
