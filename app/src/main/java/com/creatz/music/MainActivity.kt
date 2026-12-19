@@ -115,7 +115,8 @@ data class Song(
 private data class ProjectLoadResult(
     val projects: List<Project>,
     val isCorrupt: Boolean,
-    val rawJson: String
+    val rawJson: String,
+    val normalizationNeedsSave: Boolean
 )
 
 data class Project(
@@ -357,17 +358,40 @@ private fun CREATZMainContent() {
         val raw = prefs.getString("projects", "[]") ?: "[]"
         val normalized = runCatching { ensureStableProjectIds(raw) }
         val parsed = normalized.mapCatching { parseProjects(it) }
+        var normalizationNeedsSave = false
         if (parsed.isFailure) {
             // Preserve the exact original JSON before showing an empty recovery view.
             prefs.edit().putString("projects_corrupt_backup", raw).apply()
         } else {
             val normalizedJson = normalized.getOrThrow()
-            if (normalizedJson != raw) prefs.edit().putString("projects", normalizedJson).commit()
+            if (normalizedJson != raw) {
+                // Keep the parsed data available even if disk persistence temporarily fails.
+                normalizationNeedsSave = !prefs.edit().putString("projects", normalizedJson).commit()
+            }
         }
-        ProjectLoadResult(parsed.getOrDefault(emptyList()), parsed.isFailure, raw)
+        ProjectLoadResult(parsed.getOrDefault(emptyList()), parsed.isFailure, raw, normalizationNeedsSave)
     }
     var projectDataCorrupt by remember { mutableStateOf(projectLoad.isCorrupt) }
     var projects by remember { mutableStateOf(projectLoad.projects) }
+    var normalizationSavePending by remember { mutableStateOf(projectLoad.normalizationNeedsSave) }
+    var normalizationSaveError by remember { mutableStateOf(false) }
+    var normalizationRetry by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(normalizationSavePending, projects, normalizationRetry) {
+        if (normalizationSavePending && !projectDataCorrupt) {
+            val snapshot = serializeProjects(projects)
+            var saved = false
+            repeat(3) {
+                saved = withContext(Dispatchers.IO) {
+                    prefs.edit().putString("projects", snapshot).commit()
+                }
+                if (saved) return@repeat
+                delay(500)
+            }
+            normalizationSavePending = !saved
+            normalizationSaveError = !saved
+        }
+    }
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
@@ -2665,6 +2689,24 @@ private fun CREATZMainContent() {
                     newProjectCoverUri = ""
                     showDialog = false
                 }) { Text("Cancel") } }
+            )
+        }
+        if (normalizationSaveError && normalizationSavePending && !projectDataCorrupt) {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Project data needs another save attempt") },
+                text = {
+                    Text(
+                        "Your projects were loaded successfully, but CREATZ could not confirm that updated project IDs were saved. Your current project data is still available. Retry saving before closing the app.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        normalizationSaveError = false
+                        normalizationRetry++
+                    }) { Text("Retry saving") }
+                }
             )
         }
         if (projectDataCorrupt) {
