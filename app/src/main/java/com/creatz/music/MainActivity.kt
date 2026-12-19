@@ -69,6 +69,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.Executor
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -95,7 +96,8 @@ data class DemoVersion(
     val uri: String,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    val id: String = UUID.randomUUID().toString()
 )
 data class Song(
     val name: String,
@@ -107,7 +109,8 @@ data class Song(
     val lyricsFormat: String = "Plain Text",
     val lyricsFileName: String = "",
     val productionNotes: String = "",
-    val status: String = "Idea"
+    val status: String = "Idea",
+    val id: String = UUID.randomUUID().toString()
 )
 private data class ProjectLoadResult(
     val projects: List<Project>,
@@ -123,7 +126,8 @@ data class Project(
     val coverUri: String = "",
     val moodboard: String = "",
     val kind: String = "Album",
-    val stage: String = "Concept"
+    val stage: String = "Concept",
+    val id: String = UUID.randomUUID().toString()
 )
 
 internal fun backupArtworkExtension(displayName: String?, mimeType: String?): String {
@@ -137,7 +141,7 @@ internal fun backupArtworkExtension(displayName: String?, mimeType: String?): St
     return filenameExtension?.takeIf { it in setOf("jpg", "jpeg", "png", "webp") } ?: "img"
 }
 
-private fun parseProjects(json: String): List<Project> = runCatching {
+internal fun parseProjects(json: String): List<Project> = runCatching {
     val arr = JSONArray(json)
     (0 until arr.length()).map { i ->
         val p = arr.getJSONObject(i)
@@ -155,7 +159,8 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                             uri = d.optString("uri"),
                             note = d.optString("note"),
                             createdAt = d.optLong("createdAt", 0L),
-                            favorite = d.optBoolean("favorite", false)
+                            favorite = d.optBoolean("favorite", false),
+                            id = d.optString("id").ifBlank { UUID.randomUUID().toString() }
                         )
                     }.filter { it.uri.isNotBlank() }
                 } else {
@@ -169,19 +174,21 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                     lyricsFormat = s.optString("lyricsFormat", "Plain Text"),
                     lyricsFileName = s.optString("lyricsFileName"),
                     productionNotes = s.optString("productionNotes"),
-                    status = s.optString("status", "Idea")
+                    status = s.optString("status", "Idea"),
+                    id = s.optString("id").ifBlank { UUID.randomUUID().toString() }
                 )
             }
         ).copy(
             coverUri = p.optString("coverUri"),
             moodboard = p.optString("moodboard"),
             kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
-            stage = p.optString("stage", "Concept").ifBlank { "Concept" }
+            stage = p.optString("stage", "Concept").ifBlank { "Concept" },
+            id = p.optString("id").ifBlank { UUID.randomUUID().toString() }
         )
     }
 }.getOrThrow()
 
-private fun serializeProjects(source: List<Project>, backupPaths: Map<String, String>? = null): String {
+internal fun serializeProjects(source: List<Project>, backupPaths: Map<String, String>? = null): String {
     val arr = JSONArray()
     source.forEach { p ->
         val songs = JSONArray()
@@ -195,21 +202,24 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
                     .put("backupPath", path ?: "")
                     .put("note", d.note)
                     .put("createdAt", d.createdAt)
-                    .put("favorite", d.favorite))
+                    .put("favorite", d.favorite)
+                    .put("id", d.id))
             }
             songs.put(JSONObject()
                 .put("name", s.name).put("demos", demos)
                 .put("genre", s.genre).put("bpm", s.bpm)
                 .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
                 .put("lyricsFormat", s.lyricsFormat).put("lyricsFileName", s.lyricsFileName)
-                .put("productionNotes", s.productionNotes).put("status", s.status))
+                .put("productionNotes", s.productionNotes).put("status", s.status)
+                .put("id", s.id))
         }
         val coverPath = backupPaths?.get(p.coverUri)
         arr.put(JSONObject().put("name", p.name).put("genre", p.genre)
             .put("concept", p.concept).put("songs", songs)
             .put("coverUri", if (backupPaths == null) p.coverUri else (coverPath ?: ""))
             .put("coverBackupPath", coverPath ?: "")
-            .put("moodboard", p.moodboard).put("kind", p.kind).put("stage", p.stage))
+            .put("moodboard", p.moodboard).put("kind", p.kind).put("stage", p.stage)
+            .put("id", p.id))
     }
     return arr.toString()
 }
