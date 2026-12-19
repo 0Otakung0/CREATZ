@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -267,6 +268,7 @@ private fun CREATZMainContent() {
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
     var opened by remember { mutableIntStateOf(-1) }
+    var pendingDeleteProject by remember { mutableIntStateOf(-1) }
     var selectedTrack by remember { mutableIntStateOf(-1) }
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
@@ -1227,7 +1229,45 @@ private fun CREATZMainContent() {
                             if (projects.isEmpty()) Placeholder("Your Library is empty", "Create an Album or Single in CREATZ. Every project will appear here automatically.")
                             else if (filteredProjects.isEmpty()) Placeholder("No matching projects", "Try another title, track name or concept.")
                             filteredProjects.forEach { (i, project) ->
-                                ProjectRow(project, i) { opened = i; selectedTrack = -1; searchQuery = "" }
+                                ProjectRow(
+                                    project,
+                                    i,
+                                    onClick = { opened = i; selectedTrack = -1; searchQuery = "" },
+                                    onLongClick = { pendingDeleteProject = i }
+                                )
+                            }
+                            val projectPendingDeletion = projects.getOrNull(pendingDeleteProject)
+                            if (projectPendingDeletion != null) {
+                                AlertDialog(
+                                    onDismissRequest = { pendingDeleteProject = -1 },
+                                    title = { Text("Delete project?") },
+                                    text = {
+                                        Text("Delete “${projectPendingDeletion.name}” from your Library? This removes the project and its saved details. Audio files you originally selected are not deleted.")
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            val deletedProject = projectPendingDeletion
+                                            val deletedDemoUris = deletedProject.songs.flatMap { it.demos }.map { it.uri }.toSet()
+                                            if (activeDemoUri in deletedDemoUris) stopPlayback()
+                                            if (selectedPlayerUri in deletedDemoUris) selectedPlayerUri = null
+                                            if (compareA in deletedDemoUris) compareA = null
+                                            if (compareB in deletedDemoUris) compareB = null
+                                            projects = projects.filterIndexed { index, _ -> index != pendingDeleteProject }
+                                            save()
+                                            if (deletedProject.coverUri.isNotBlank() &&
+                                                projects.none { it.coverUri == deletedProject.coverUri }) {
+                                                deleteManagedCover(ctx, deletedProject.coverUri)
+                                            }
+                                            pendingDeleteProject = -1
+                                        }) { Text("Delete", color = Color(0xFFFF7A7A)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { pendingDeleteProject = -1 }) { Text("Cancel") }
+                                    },
+                                    containerColor = card,
+                                    titleContentColor = Color.White,
+                                    textContentColor = muted
+                                )
                             }
                         } else {
                             val project = projects[opened]
@@ -2297,10 +2337,17 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
+private fun ProjectRow(
+    p: Project,
+    index: Int,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).clickable { onClick() }.padding(14.dp),
+            .background(card, RoundedCornerShape(18.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CoverArt(p.coverUri, Modifier.size(62.dp))
