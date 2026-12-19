@@ -42,7 +42,12 @@ data class DemoVersion(
 )
 data class Song(
     val name: String,
-    val demos: List<DemoVersion> = emptyList()
+    val demos: List<DemoVersion> = emptyList(),
+    val genre: String = "",
+    val bpm: String = "",
+    val musicalKey: String = "",
+    val lyrics: String = "",
+    val productionNotes: String = ""
 )
 data class Project(
     val name: String,
@@ -92,7 +97,12 @@ fun CREATZ() {
                         val legacy = s.optString("audio")
                         if (legacy.isNotBlank()) listOf(DemoVersion("Original demo", legacy)) else emptyList()
                     }
-                    Song(s.optString("name"), demos)
+                    Song(
+                        name = s.optString("name"), demos = demos,
+                        genre = s.optString("genre"), bpm = s.optString("bpm"),
+                        musicalKey = s.optString("musicalKey"), lyrics = s.optString("lyrics"),
+                        productionNotes = s.optString("productionNotes")
+                    )
                 }
             )
         }
@@ -116,6 +126,13 @@ fun CREATZ() {
     var showDemoEditor by remember { mutableStateOf(false) }
     var compareA by remember { mutableStateOf<String?>(null) }
     var compareB by remember { mutableStateOf<String?>(null) }
+    var editingTrack by remember { mutableIntStateOf(-1) }
+    var trackGenre by remember { mutableStateOf("") }
+    var trackBpm by remember { mutableStateOf("") }
+    var trackKey by remember { mutableStateOf("") }
+    var trackLyrics by remember { mutableStateOf("") }
+    var trackProductionNotes by remember { mutableStateOf("") }
+    var showTrackEditor by remember { mutableStateOf(false) }
 
     fun stopPlayback() {
         runCatching { player?.stop() }
@@ -169,7 +186,11 @@ fun CREATZ() {
                         .put("createdAt", d.createdAt)
                         .put("favorite", d.favorite))
                 }
-                songs.put(JSONObject().put("name", s.name).put("demos", demos))
+                songs.put(JSONObject()
+                    .put("name", s.name).put("demos", demos)
+                    .put("genre", s.genre).put("bpm", s.bpm)
+                    .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
+                    .put("productionNotes", s.productionNotes))
             }
             arr.put(JSONObject()
                 .put("name", p.name)
@@ -299,6 +320,15 @@ fun CREATZ() {
                                         Icon(Icons.Default.Add, null)
                                         Text(" Add demo")
                                     }
+                                    TextButton(onClick = {
+                                        editingTrack = i
+                                        trackGenre = s.genre
+                                        trackBpm = s.bpm
+                                        trackKey = s.musicalKey
+                                        trackLyrics = s.lyrics
+                                        trackProductionNotes = s.productionNotes
+                                        showTrackEditor = true
+                                    }) { Icon(Icons.Default.Edit, null); Text(" Details") }
                                 }
                                 s.demos.forEachIndexed { versionIndex, d ->
                                     Row(
@@ -413,6 +443,40 @@ fun CREATZ() {
                     }
                 }
             }
+        }
+        if (showTrackEditor) {
+            AlertDialog(
+                onDismissRequest = { showTrackEditor = false },
+                title = { Text("Track details") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(trackGenre, { trackGenre = it }, label = { Text("Genre") }, singleLine = true)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(trackBpm, { trackBpm = it.filter { ch -> ch.isDigit() }.take(3) }, label = { Text("BPM") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(trackKey, { trackKey = it }, label = { Text("Key") }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
+                        OutlinedTextField(trackLyrics, { trackLyrics = it }, label = { Text("Lyrics") }, minLines = 4)
+                        OutlinedTextField(trackProductionNotes, { trackProductionNotes = it }, label = { Text("Production notes") }, minLines = 3)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (opened in projects.indices && editingTrack in projects[opened].songs.indices) {
+                            val project = projects[opened]
+                            val updatedSong = project.songs[editingTrack].copy(
+                                genre = trackGenre.trim(), bpm = trackBpm.trim(), musicalKey = trackKey.trim(),
+                                lyrics = trackLyrics, productionNotes = trackProductionNotes
+                            )
+                            projects = projects.toMutableList().also { list ->
+                                list[opened] = project.copy(songs = project.songs.toMutableList().also { it[editingTrack] = updatedSong })
+                            }
+                            save()
+                        }
+                        showTrackEditor = false
+                    }) { Text("Save details") }
+                },
+                dismissButton = { TextButton(onClick = { showTrackEditor = false }) { Text("Cancel") } }
+            )
         }
         if (showDemoEditor) {
             AlertDialog(
