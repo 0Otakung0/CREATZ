@@ -242,7 +242,15 @@ fun CREATZ() {
     DisposableEffect(controllerFuture) {
         controllerFuture.addListener({
             runCatching { controllerFuture.get() }
-                .onSuccess { player = it }
+                .onSuccess { controller ->
+                    player = controller
+                    val restoredUri = controller.currentMediaItem?.localConfiguration?.uri?.toString()
+                    activeDemoUri = restoredUri
+                    playingUri = if (controller.isPlaying) restoredUri else null
+                    playerPosition = controller.currentPosition.toInt().coerceAtLeast(0)
+                    playerDuration = controller.duration.coerceAtLeast(0L)
+                        .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                }
                 .onFailure { playbackMessage = "The audio service could not be connected." }
         }, Executor { command -> mainHandler.post(command) })
         onDispose {
