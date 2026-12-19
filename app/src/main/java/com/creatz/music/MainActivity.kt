@@ -12,6 +12,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -969,7 +984,7 @@ private fun CREATZMainContent() {
                     }.firstOrNull { it.third.uri == activeDemoUri }
                     if (activeDemo != null) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp).animateContentSize(tween(240)), 
                             color = Color(0xFF211E26),
                             shape = RoundedCornerShape(20.dp),
                             tonalElevation = 5.dp,
@@ -1061,6 +1076,7 @@ private fun CREATZMainContent() {
         ) { pad ->
             Column(
                 Modifier.fillMaxSize().padding(pad)
+                    .animateContentSize(tween(260))
                     .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
                 Row(
@@ -1682,13 +1698,13 @@ private fun CREATZMainContent() {
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp),
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp).animateContentSize(tween(300)), 
                     shape = RoundedCornerShape(30.dp),
                     color = Color(0xFF151319)
                 ) {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 25.dp, vertical = 17.dp),
+                            .padding(horizontal = 25.dp, vertical = 17.dp).animateContentSize(tween(260)), 
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1715,7 +1731,7 @@ private fun CREATZMainContent() {
                                 shadowElevation = 14.dp
                             ) {
                                 Box(
-                                    Modifier.fillMaxWidth().aspectRatio(1f),
+                                    Modifier.fillMaxWidth().aspectRatio(1f).animateContentSize(tween(300)), 
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (current.first.coverUri.isNotBlank()) {
@@ -1812,12 +1828,17 @@ private fun CREATZMainContent() {
                                     shape = RoundedCornerShape(26.dp),
                                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
                                 ) {
-                                    Icon(
-                                        if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        "Play or pause",
-                                        modifier = Modifier.size(42.dp),
-                                        tint = Color.White
-                                    )
+                                    AnimatedContent(
+                                        targetState = playingUri == current.third.uri,
+                                        transitionSpec = { (fadeIn(tween(140)) + scaleIn(initialScale = 0.72f, animationSpec = tween(180))) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f, animationSpec = tween(140))) },
+                                        label = "play-pause-icon"
+                                    ) { isPlaying ->
+                                        Icon(
+                                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (isPlaying) "Pause" else "Play",
+                                            modifier = Modifier.size(42.dp), tint = Color.White
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = {
@@ -2317,6 +2338,7 @@ private fun SettingPreference(
 ) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .animateContentSize(tween(220))
             .background(card, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2332,7 +2354,7 @@ private fun SettingPreference(
 @Composable
 private fun PlayerInfoTile(modifier: Modifier, label: String, value: String) {
     Column(
-        modifier.background(card, RoundedCornerShape(16.dp)).padding(16.dp)
+        modifier.animateContentSize(tween(220)).background(card, RoundedCornerShape(16.dp)).padding(16.dp)
     ) {
         Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         Text(value, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
@@ -2349,6 +2371,7 @@ private fun Heading(text: String) {
 private fun Placeholder(title: String, body: String) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 14.dp)
+            .animateContentSize(tween(220))
             .background(card, RoundedCornerShape(18.dp)).padding(18.dp)
     ) {
         Text(title, fontWeight = FontWeight.SemiBold)
@@ -2380,7 +2403,7 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
             }.getOrNull()
         }
     }
-    Box(modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+    Box(modifier.animateContentSize(tween(260)).background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         if (bitmap != null) {
             Image(bitmap!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         } else {
@@ -2400,6 +2423,7 @@ private fun ProjectRow(
     Row(
         Modifier.fillMaxWidth().padding(bottom = 14.dp)
             .background(card, RoundedCornerShape(18.dp))
+            .animateContentSize(tween(220))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
