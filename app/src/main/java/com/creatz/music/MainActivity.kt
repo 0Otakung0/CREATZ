@@ -643,41 +643,60 @@ private fun CREATZMainContent() {
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { source: Uri? ->
         if (source != null) {
             backupBusy = true
-            backupMessage = "Restoring backup…"
+            backupMessage = "Checking backup…"
             backupExecutor.execute {
+                val stagingDirectory = File(ctx.cacheDir, "creatz_restore_\${System.currentTimeMillis()}").apply { mkdirs() }
+                val stagedEntries = mutableMapOf<String, File>()
+                val installedFiles = mutableListOf<File>()
                 try {
-                    val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
-                    val imageDirectory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
-                    val extracted = mutableMapOf<String, String>()
                     var metadataText: String? = null
                     var totalBytes = 0L
+                    var entryCount = 0
                     ctx.contentResolver.openInputStream(source)?.use { input ->
                         ZipInputStream(BufferedInputStream(input)).use { zip ->
                             var entry = zip.nextEntry
                             while (entry != null) {
-                                if (!entry.isDirectory && entry.name == "backup.json") {
-                                    val bytes = zip.readBytes()
-                                    if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
-                                    metadataText = String(bytes, Charsets.UTF_8)
-                                } else if (!entry.isDirectory && (entry.name.startsWith("audio/") || entry.name.startsWith("images/"))) {
-                                    val fileName = entry.name.substringAfterLast('/')
-                                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                    if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
-                                        val targetDirectory = if (entry.name.startsWith("images/")) imageDirectory else audioDirectory
-                                        val target = File.createTempFile("creatz_", "_$fileName", targetDirectory)
-                                        target.outputStream().buffered().use { out ->
-                                            val buffer = ByteArray(16 * 1024)
-                                            var count = zip.read(buffer)
-                                            while (count >= 0) {
-                                                if (count > 0) {
-                                                    totalBytes += count
-                                                    if (totalBytes > 2L * 1024 * 1024 * 1024) throw IllegalArgumentException("Backup audio exceeds the 2 GB safety limit.")
-                                                    out.write(buffer, 0, count)
+                                if (!entry.isDirectory) {
+                                    entryCount++
+                                    if (entryCount > 20000) throw IllegalArgumentException("Backup contains too many files.")
+                                    when (entry.name) {
+                                        "backup.json" -> {
+                                            if (metadataText != null) throw IllegalArgumentException("Backup contains duplicate metadata.")
+                                            val bytes = zip.readBytes()
+                                            if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
+                                            metadataText = String(bytes, Charsets.UTF_8)
+                                        }
+                                        else -> {
+                                            val isAudio = entry.name.startsWith("audio/")
+                                            val isImage = entry.name.startsWith("images/")
+                                            if (isAudio || isImage) {
+                                                val expectedPrefix = if (isImage) "images/" else "audio/"
+                                                val fileName = entry.name.removePrefix(expectedPrefix)
+                                                if (fileName.isBlank() || fileName.contains('/') || fileName == "." || fileName == ".." ||
+                                                    !fileName.matches(Regex("[A-Za-z0-9._-]+"))) {
+                                                    throw IllegalArgumentException("Backup contains an invalid file path.")
                                                 }
-                                                count = zip.read(buffer)
+                                                if (stagedEntries.containsKey(entry.name)) {
+                                                    throw IllegalArgumentException("Backup contains duplicate file entries.")
+                                                }
+                                                val target = File.createTempFile("entry_", ".tmp", stagingDirectory)
+                                                target.outputStream().buffered().use { out ->
+                                                    val buffer = ByteArray(16 * 1024)
+                                                    while (true) {
+                                                        val count = zip.read(buffer)
+                                                        if (count < 0) break
+                                                        if (count > 0) {
+                                                            totalBytes += count
+                                                            if (totalBytes > 2L * 1024 * 1024 * 1024) {
+                                                                throw IllegalArgumentException("Backup exceeds the 2 GB safety limit.")
+                                                            }
+                                                            out.write(buffer, 0, count)
+                                                        }
+                                                    }
+                                                }
+                                                stagedEntries[entry.name] = target
                                             }
                                         }
-                                        extracted[entry.name] = target.absolutePath
                                     }
                                 }
                                 zip.closeEntry()
@@ -685,51 +704,97 @@ private fun CREATZMainContent() {
                             }
                         }
                     } ?: throw IllegalStateException("Could not open the selected backup.")
+
                     val metadata = JSONObject(metadataText ?: throw IllegalArgumentException("backup.json was not found."))
                     if (metadata.optString("format") != "CREATZ_BACKUP" || metadata.optInt("version") != 1) {
-                        throw IllegalArgumentException("This backup format is not supported.")                    }
-                    val restoredProjects = metadata.getJSONArray("projects")
+                        throw IllegalArgumentException("This backup format is not supported.")
+                    }
+                    val restoredProjects = metadata.optJSONArray("projects")
+                        ?: throw IllegalArgumentException("Backup project data is missing.")
+                    val expectedAudioPaths = mutableSetOf<String>()
+                    val expectedImagePaths = mutableSetOf<String>()
                     for (i in 0 until restoredProjects.length()) {
                         val projectObject = restoredProjects.getJSONObject(i)
                         val coverPath = projectObject.optString("coverBackupPath")
-                        extracted[coverPath]?.let { projectObject.put("coverUri", Uri.fromFile(File(it)).toString()) }
+                        if (coverPath.isNotBlank()) expectedImagePaths.add(coverPath)
+                        val songs = projectObject.optJSONArray("songs") ?: JSONArray()
+                        for (j in 0 until songs.length()) {
+                            val song = songs.getJSONObject(j)
+                            val demos = song.optJSONArray("demos") ?: JSONArray()
+                            for (k in 0 until demos.length()) {
+                                val demo = demos.getJSONObject(k)
+                                val audioPath = demo.optString("backupPath")
+                                if (audioPath.isBlank()) {
+                                    throw IllegalArgumentException("A demo file is missing from this backup. Your current projects were not changed.")
+                                }
+                                expectedAudioPaths.add(audioPath)
+                            }
+                        }
+                    }
+                    val missingAudio = expectedAudioPaths.filter { !stagedEntries.containsKey(it) }
+                    if (missingAudio.isNotEmpty()) {
+                        throw IllegalArgumentException("\${missingAudio.size} audio file(s) referenced by this backup are missing. Your current projects were not changed.")
+                    }
+
+                    val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
+                    val imageDirectory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
+                    val restoredUris = mutableMapOf<String, String>()
+                    (expectedAudioPaths + expectedImagePaths).forEachIndexed { index, path ->
+                        val staged = stagedEntries[path] ?: return@forEachIndexed
+                        val targetDirectory = if (path.startsWith("images/")) imageDirectory else audioDirectory
+                        val extension = path.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
+                        val installed = File.createTempFile("restored_\${index}_", ".$extension", targetDirectory)
+                        staged.inputStream().buffered().use { input ->
+                            installed.outputStream().buffered().use { output -> input.copyTo(output, 16 * 1024) }
+                        }
+                        installedFiles.add(installed)
+                        restoredUris[path] = Uri.fromFile(installed).toString()
+                    }
+
+                    for (i in 0 until restoredProjects.length()) {
+                        val projectObject = restoredProjects.getJSONObject(i)
+                        val coverPath = projectObject.optString("coverBackupPath")
+                        projectObject.put("coverUri", restoredUris[coverPath].orEmpty())
                         projectObject.remove("coverBackupPath")
                         val songs = projectObject.optJSONArray("songs") ?: JSONArray()
                         for (j in 0 until songs.length()) {
                             val demos = songs.getJSONObject(j).optJSONArray("demos") ?: JSONArray()
-                            val validDemos = JSONArray()
                             for (k in 0 until demos.length()) {
                                 val demo = demos.getJSONObject(k)
                                 val audioPath = demo.optString("backupPath")
-                                val restoredFile = extracted[audioPath]
-                                if (restoredFile != null) {
-                                    demo.put("uri", Uri.fromFile(File(restoredFile)).toString())
-                                    demo.remove("backupPath")
-                                    validDemos.put(demo)
-                                }
+                                demo.put("uri", restoredUris[audioPath]
+                                    ?: throw IllegalArgumentException("A demo file could not be restored."))
+                                demo.remove("backupPath")
                             }
-                            songs.getJSONObject(j).put("demos", validDemos)
                         }
                     }
+
                     val restoredJson = restoredProjects.toString()
+                    val parsedProjects = parseProjects(restoredJson)
+                    if (parsedProjects.size != restoredProjects.length()) {
+                        throw IllegalArgumentException("Backup project data is invalid. Your current projects were not changed.")
+                    }
                     if (!prefs.edit().putString("projects", restoredJson).commit()) {
                         throw IllegalStateException("Could not save restored projects.")
                     }
                     mainHandler.post {
-                        projects = parseProjects(restoredJson)
+                        projects = parsedProjects
                         opened = -1
                         page = 0
                         compareA = null
                         compareB = null
                         stopPlayback()
                         backupBusy = false
-                        backupMessage = "Restore complete. ${projects.size} release(s) recovered."
+                        backupMessage = "Restore complete. \${projects.size} release(s) recovered."
                     }
                 } catch (error: Exception) {
+                    installedFiles.forEach { runCatching { it.delete() } }
                     mainHandler.post {
                         backupBusy = false
-                        backupMessage = "Restore failed: ${error.message ?: "unknown error"}"
+                        backupMessage = "Restore failed: \${error.message ?: "unknown error"}"
                     }
+                } finally {
+                    runCatching { stagingDirectory.deleteRecursively() }
                 }
             }
         }
