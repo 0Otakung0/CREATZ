@@ -191,6 +191,10 @@ fun CREATZ() {
     var trackStatus by remember { mutableStateOf("Idea") }
     var showTrackEditor by remember { mutableStateOf(false) }
     var moodboardText by remember { mutableStateOf("") }
+    var analyzingUri by remember { mutableStateOf<String?>(null) }
+    var analysisBusy by remember { mutableStateOf(false) }
+    var analysisResult by remember { mutableStateOf<AudioAnalysisResult?>(null) }
+    var analysisError by remember { mutableStateOf<String?>(null) }
 
     fun stopPlayback() {
         runCatching { player?.stop() }
@@ -198,7 +202,6 @@ fun CREATZ() {
         player = null
         playingUri = null
     }
-
     fun playDemo(uri: String) {
         if (playingUri == uri) { stopPlayback(); return }
         stopPlayback()
@@ -228,6 +231,33 @@ fun CREATZ() {
             })
         }
         save()
+    }
+
+    fun applyAnalysisToTrack(uri: String, result: AudioAnalysisResult) {
+        projects = projects.map { project ->
+            project.copy(songs = project.songs.map { song ->
+                if (song.demos.any { it.uri == uri }) song.copy(
+                    bpm = result.bpm.toString(),
+                    musicalKey = result.keyLabel
+                ) else song
+            })
+        }
+        save()
+    }
+
+    fun startAnalysis(uri: String) {
+        analyzingUri = uri
+        analysisBusy = true
+        analysisResult = null
+        analysisError = null
+        backupExecutor.execute {
+            val result = runCatching { AudioAnalyzer.analyze(ctx, Uri.parse(uri)) }
+            mainHandler.post {
+                analysisBusy = false
+                result.onSuccess { analysisResult = it }
+                    .onFailure { analysisError = it.message ?: "Could not analyze this audio file." }
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -397,8 +427,7 @@ fun CREATZ() {
                         throw IllegalStateException("Could not save restored projects.")
                     }
                     mainHandler.post {
-                        projects = parseProjects(restoredJson)
-                        opened = -1
+                        projects = parseProjects(restoredJson)                        opened = -1
                         page = 0
                         compareA = null
                         compareB = null
@@ -597,8 +626,7 @@ fun CREATZ() {
                                 }
                                 s.demos.forEachIndexed { versionIndex, d ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        Modifier.fillMaxWidth().padding(top = 8.dp),                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(18.dp))
                                         Text(
@@ -732,9 +760,13 @@ fun CREATZ() {
                                     editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
                                 }) { Icon(Icons.Default.Edit, "Edit demo", tint = muted) }
                             }
-                            Row(Modifier.fillMaxWidth().padding(start = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { compareA = demo.uri }) { Text(if (compareA == demo.uri) "✓ A selected" else "Set as A") }
-                                TextButton(onClick = { compareB = demo.uri }) { Text(if (compareB == demo.uri) "✓ B selected" else "Set as B") }
+                            Row(Modifier.fillMaxWidth().padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { compareA = demo.uri }) { Text(if (compareA == demo.uri) "✓ A" else "Set A") }
+                                TextButton(onClick = { compareB = demo.uri }) { Text(if (compareB == demo.uri) "✓ B" else "Set B") }
+                                TextButton(onClick = { startAnalysis(demo.uri) }) {
+                                    Icon(Icons.Default.GraphicEq, null, modifier = Modifier.size(16.dp))
+                                    Text(" Detect key & BPM")
+                                }
                             }
                             if (demo.note.isNotBlank()) Text(demo.note, color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
@@ -797,8 +829,7 @@ fun CREATZ() {
                 onDismissRequest = { showTrackEditor = false },
                 title = { Text("Track details") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(trackGenre, { trackGenre = it }, label = { Text("Genre") }, singleLine = true)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {                        OutlinedTextField(trackGenre, { trackGenre = it }, label = { Text("Genre") }, singleLine = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(trackBpm, { trackBpm = it.filter { ch -> ch.isDigit() }.take(3) }, label = { Text("BPM") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(trackKey, { trackKey = it }, label = { Text("Key") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -826,6 +857,41 @@ fun CREATZ() {
                     }) { Text("Save details") }
                 },
                 dismissButton = { TextButton(onClick = { showTrackEditor = false }) { Text("Cancel") } }
+            )
+        }
+        if (analyzingUri != null) {
+            AlertDialog(
+                onDismissRequest = { if (!analysisBusy) analyzingUri = null },
+                title = { Text("Key & BPM Detector") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (analysisBusy) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text("Decoding and analyzing audio on this device…", color = muted)
+                        }
+                        analysisError?.let { Text(it, color = accent) }
+                        analysisResult?.let { result ->
+                            Text(result.keyLabel, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("${result.bpm} BPM", style = MaterialTheme.typography.titleLarge, color = accent)
+                            Text("Key estimate confidence: ${result.keyConfidence}%  •  Tempo estimate confidence: ${result.bpmConfidence}%", color = muted, style = MaterialTheme.typography.bodySmall)
+                            Text("Estimates can vary with short intros, changing tempo, heavy percussion or ambiguous harmony.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val uri = analyzingUri
+                            val result = analysisResult
+                            if (uri != null && result != null) applyAnalysisToTrack(uri, result)
+                            analyzingUri = null
+                        },
+                        enabled = !analysisBusy && analysisResult != null
+                    ) { Text("Apply to track") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { analyzingUri = null }) { Text("Close") }
+                }
             )
         }
         if (showDemoEditor) {
