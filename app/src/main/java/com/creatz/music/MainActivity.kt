@@ -693,26 +693,49 @@ fun CREATZ() {
                     }.firstOrNull { it.third.uri == activeDemoUri }
                     if (activeDemo != null) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                            color = Color(0xFF25232A), shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                            color = Color(0xFF211E26),
+                            shape = RoundedCornerShape(20.dp),
+                            tonalElevation = 5.dp,
+                            shadowElevation = 5.dp
                         ) {
                             Column {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().clickable { selectedPlayerUri = activeDemo.third.uri }
-                                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable { selectedPlayerUri = activeDemo.third.uri }
+                                        .padding(start = 11.dp, end = 8.dp, top = 10.dp, bottom = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(Modifier.size(42.dp).background(Color(0xFF3A2933), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        Modifier.size(48.dp).background(Color(0xFF3A2933), RoundedCornerShape(12.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
                                         if (activeDemo.first.coverUri.isNotBlank()) CoverArt(activeDemo.first.coverUri, Modifier.fillMaxSize())
-                                        else Icon(Icons.Default.MusicNote, null, tint = accent)
+                                        else Icon(Icons.Default.MusicNote, null, tint = accent, modifier = Modifier.size(24.dp))
                                     }
-                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                        Text(activeDemo.third.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text("${activeDemo.second.name}  •  ${activeDemo.first.name}", maxLines = 1, color = muted, style = MaterialTheme.typography.labelSmall)
+                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                        Text(
+                                            activeDemo.third.name,
+                                            maxLines = 1,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            "${activeDemo.second.name}  ·  ${activeDemo.first.name}",
+                                            maxLines = 1,
+                                            color = muted,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(top = 3.dp)
+                                        )
                                     }
                                     IconButton(onClick = { playDemo(activeDemo.third.uri) }) {
-                                        Icon(if (playingUri == activeDemo.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                            contentDescription = if (playingUri == activeDemo.third.uri) "Pause" else "Play", tint = Color.White)
+                                        Icon(
+                                            if (playingUri == activeDemo.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (playingUri == activeDemo.third.uri) "Pause" else "Play",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(27.dp)
+                                        )
                                     }
                                     IconButton(onClick = { selectedPlayerUri = activeDemo.third.uri }) {
                                         Icon(Icons.Default.OpenInFull, contentDescription = "Open full player", tint = muted)
@@ -720,7 +743,9 @@ fun CREATZ() {
                                 }
                                 LinearProgressIndicator(
                                     progress = { if (playerDuration > 0) (playerPosition.toFloat() / playerDuration).coerceIn(0f, 1f) else 0f },
-                                    modifier = Modifier.fillMaxWidth().height(2.dp), color = accent, trackColor = Color.Transparent
+                                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                                    color = accent,
+                                    trackColor = Color(0xFF39333D)
                                 )
                             }
                         }
@@ -1166,39 +1191,79 @@ fun CREATZ() {
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(10.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF17151B)
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp),
+                    shape = RoundedCornerShape(30.dp),
+                    color = Color(0xFF151319)
                 ) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 25.dp, vertical = 17.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { selectedPlayerUri = null }) { Icon(Icons.Default.KeyboardArrowDown, "Close player") }
+                            IconButton(onClick = { selectedPlayerUri = null }) {
+                                Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = Color.White)
+                            }
                             Spacer(Modifier.weight(1f))
-                            Text("NOW PLAYING", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("NOW PLAYING", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text("CREATZ PLAYER", color = muted, style = MaterialTheme.typography.labelSmall)
+                            }
                             Spacer(Modifier.weight(1f))
-                            Icon(Icons.Default.MoreHoriz, "More options", tint = muted)
-                        }
-                        Spacer(Modifier.height(22.dp))
-                        Box(
-                            Modifier.fillMaxWidth().aspectRatio(1f)
-                                .background(Color(0xFF352A38), RoundedCornerShape(22.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (current != null && current.first.coverUri.isNotBlank()) {
-                                CoverArt(current.first.coverUri, Modifier.fillMaxSize())
-                            } else {
-                                Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(104.dp))
+                            IconButton(onClick = { selectedPlayerUri = null }) {
+                                Icon(Icons.Default.ExpandMore, "Minimize player", tint = muted)
                             }
                         }
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(18.dp))
                         if (current != null) {
-                            Text(current.third.name, style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold, maxLines = 2)
-                            Text("\${current.second.name}  •  \${current.first.name}", color = muted,
-                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                shape = RoundedCornerShape(26.dp),
+                                color = Color(0xFF28222D),
+                                shadowElevation = 14.dp
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().aspectRatio(1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (current.first.coverUri.isNotBlank()) {
+                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize())
+                                    } else {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
+                                            Text("CREATZ", color = Color(0xFFE3B6C9), fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(27.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        current.third.name,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 2
+                                    )
+                                    Text(
+                                        current.second.name,
+                                        color = Color(0xFFE0B5C7),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.padding(top = 5.dp),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        current.first.name,
+                                        color = muted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                                Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(27.dp))
+                            }
                             Spacer(Modifier.height(24.dp))
                             Slider(
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
@@ -1206,14 +1271,22 @@ fun CREATZ() {
                                     playerPosition = value.toInt()
                                     runCatching { player?.seekTo(value.toLong()) }
                                 },
-                                valueRange = 0f..(playerDuration.coerceAtLeast(1).toFloat())
+                                valueRange = 0f..playerDuration.coerceAtLeast(1).toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = accent,
+                                    inactiveTrackColor = Color(0xFF403844)
+                                )
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(formatPlayerTime(playerPosition), color = muted, style = MaterialTheme.typography.labelSmall)
-                                Text("-\${formatPlayerTime((playerDuration - playerPosition).coerceAtLeast(0))}",
-                                    color = muted, style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    "-${formatPlayerTime((playerDuration - playerPosition).coerceAtLeast(0))}",
+                                    color = muted,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
-                            Spacer(Modifier.height(18.dp))
+                            Spacer(Modifier.height(16.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1226,16 +1299,23 @@ fun CREATZ() {
                                             playDemo(it.third.uri)
                                         }
                                     },
-                                    enabled = currentIndex > 0
-                                ) { Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(38.dp)) }
+                                    enabled = currentIndex > 0,
+                                    modifier = Modifier.size(54.dp)
+                                ) {
+                                    Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(35.dp),
+                                        tint = if (currentIndex > 0) Color.White else muted)
+                                }
                                 FilledIconButton(
                                     onClick = { playDemo(current.third.uri) },
-                                    modifier = Modifier.size(72.dp),
+                                    modifier = Modifier.size(76.dp),
+                                    shape = RoundedCornerShape(26.dp),
                                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
                                 ) {
                                     Icon(
                                         if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        "Play or pause", modifier = Modifier.size(38.dp), tint = Color.White
+                                        "Play or pause",
+                                        modifier = Modifier.size(42.dp),
+                                        tint = Color.White
                                     )
                                 }
                                 IconButton(
@@ -1245,22 +1325,42 @@ fun CREATZ() {
                                             playDemo(it.third.uri)
                                         }
                                     },
-                                    enabled = currentIndex >= 0 && currentIndex < allDemos.lastIndex
-                                ) { Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(38.dp)) }
+                                    enabled = currentIndex >= 0 && currentIndex < allDemos.lastIndex,
+                                    modifier = Modifier.size(54.dp)
+                                ) {
+                                    Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(35.dp),
+                                        tint = if (currentIndex >= 0 && currentIndex < allDemos.lastIndex) Color.White else muted)
+                                }
                             }
-                            Spacer(Modifier.height(26.dp))
+                            Spacer(Modifier.height(27.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val result = analysisResults[current.third.uri]
-                                PlayerInfoTile(Modifier.weight(1f), "KEY", result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—")
+                                PlayerInfoTile(
+                                    Modifier.weight(1f),
+                                    "KEY",
+                                    result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—"
+                                )
                                 PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—")
                             }
-                            Spacer(Modifier.height(18.dp))
-                            Text(current.third.note.ifBlank { "Demo version • \${current.third.name}" },
-                                color = muted, style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.fillMaxWidth())
+                            if (current.third.note.isNotBlank()) {
+                                Spacer(Modifier.height(16.dp))
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFF211E26),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Column(Modifier.padding(15.dp)) {
+                                        Text("VERSION NOTES", color = accent, style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold)
+                                        Text(current.third.note, color = muted, style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
+                            }
                         } else {
                             Text("This demo is no longer available.", color = muted)
                         }
+                        Spacer(Modifier.height(18.dp))
                     }
                 }
             }
