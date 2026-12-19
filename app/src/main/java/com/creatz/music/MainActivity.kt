@@ -113,6 +113,7 @@ fun CREATZ() {
     var projects by remember { mutableStateOf(readProjects()) }
     var page by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
+    var favoritesOnly by remember { mutableStateOf(false) }
     var opened by remember { mutableIntStateOf(-1) }
     var selectedTrack by remember { mutableIntStateOf(-1) }
     var showDialog by remember { mutableStateOf(false) }
@@ -421,7 +422,31 @@ fun CREATZ() {
                                 song.demos.map { demo -> Triple(project.name, song.name, demo) }
                             }
                         }
+                        val demoQuery = searchQuery.trim()
+                        val visibleDemos = demos.filter { (album, song, demo) ->
+                            (!favoritesOnly || demo.favorite) &&
+                                (demoQuery.isBlank() || listOf(album, song, demo.name, demo.note)
+                                    .any { it.contains(demoQuery, ignoreCase = true) })
+                        }
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            placeholder = { Text("Search demos, tracks or albums") },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
+                            singleLine = true
+                        )
+                        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
+                            FilterChip(
+                                selected = favoritesOnly,
+                                onClick = { favoritesOnly = !favoritesOnly },
+                                label = { Text("Favorites only") },
+                                leadingIcon = { Icon(Icons.Default.Favorite, null, modifier = Modifier.size(16.dp)) }
+                            )
+                        }
                         if (demos.isEmpty()) Placeholder("No demos yet", "Open an album, add a track, then attach one or more audio files.")
+                        else if (visibleDemos.isEmpty()) Placeholder("No matching demos", "Change your search or turn off Favorites only.")
                         if (demos.isNotEmpty()) {
                             val selectedA = demos.firstOrNull { it.third.uri == compareA }
                             val selectedB = demos.firstOrNull { it.third.uri == compareB }
@@ -441,7 +466,7 @@ fun CREATZ() {
                                 if (compareA != null && compareA == compareB) Text("Choose two different versions for a useful comparison.", color = accent, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        demos.forEach { (album, song, demo) ->
+                        visibleDemos.forEach { (album, song, demo) ->
                             Row(
                                 Modifier.fillMaxWidth().padding(bottom = 10.dp)
                                     .background(card, RoundedCornerShape(16.dp)).padding(14.dp),
