@@ -291,14 +291,14 @@ object AudioAnalyzer {
         }
         val real = DoubleArray(windowSize)
         val imaginary = DoubleArray(windowSize)
-        val binIndices = IntArray(60)
+        val noteFrequencies = DoubleArray(60)
         val octaveWeights = DoubleArray(60)
         for (octave in 0 until 5) {
             for (note in 0 until 12) {
                 val index = octave * 12 + note
                 val midi = 36 + note + octave * 12 // C2 through B6
                 val frequency = 440.0 * 2.0.pow((midi - 69) / 12.0)
-                binIndices[index] = (frequency * windowSize / TARGET_RATE).toInt().coerceIn(1, windowSize / 2 - 1)
+                noteFrequencies[index] = frequency
                 octaveWeights[index] = 1.0 / (1.0 + octave * 0.12)
             }
         }
@@ -314,13 +314,21 @@ object AudioAnalyzer {
             fftInPlace(real, imaginary)
 
             val spectrum = DoubleArray(12)
-            for (index in binIndices.indices) {
-                val bin = binIndices[index]
-                // Neighbor bins reduce sensitivity to slight tuning drift and FFT-bin leakage.
-                val center = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
-                val lower = real[bin - 1] * real[bin - 1] + imaginary[bin - 1] * imaginary[bin - 1]
-                val upper = real[bin + 1] * real[bin + 1] + imaginary[bin + 1] * imaginary[bin + 1]
-                spectrum[index % 12] += (center + 0.25 * (lower + upper)) * octaveWeights[index]
+            for (index in noteFrequencies.indices) {
+                // Integrate power across the note's half-semitone band instead of sampling
+                // only three FFT bins. This tolerates small global tuning offsets and leakage.
+                val frequency = noteFrequencies[index]
+                val lowerFrequency = frequency * 2.0.pow(-1.0 / 24.0)
+                val upperFrequency = frequency * 2.0.pow(1.0 / 24.0)
+                val firstBin = kotlin.math.ceil(lowerFrequency * windowSize / TARGET_RATE)
+                    .toInt().coerceAtLeast(1)
+                val lastBin = kotlin.math.floor(upperFrequency * windowSize / TARGET_RATE)
+                    .toInt().coerceAtMost(windowSize / 2 - 1)
+                var bandPower = 0.0
+                for (bin in firstBin..lastBin) {
+                    bandPower += real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
+                }
+                spectrum[index % 12] += bandPower * octaveWeights[index]
             }
             val total = spectrum.sum()
             if (total > 1e-18) {
@@ -359,7 +367,13 @@ object AudioAnalyzer {
             for (mode in 0..1) {
                 var dot = 0.0
                 for (i in 0 until 12) dot += centeredChroma[(i + root) % 12] * normalizedProfiles[mode][i]
-                val score = dot / chromaNorm
+                val profileScore = dot / chromaNorm
+                // Krumhansl profiles can confuse relative major/minor keys on sparse material.
+                // Add a small, explicit third-interval cue for the candidate tonic.
+                val majorThird = centeredChroma[(root + 4) % 12]
+                val minorThird = centeredChroma[(root + 3) % 12]
+                val thirdCue = if (mode == 0) majorThird - minorThird else minorThird - majorThird
+                val score = profileScore + 0.35 * thirdCue / chromaNorm
                 if (score > bestScore) {
                     runnerUp = bestScore
                     bestScore = score
