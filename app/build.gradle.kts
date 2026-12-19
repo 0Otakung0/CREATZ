@@ -6,6 +6,7 @@ plugins {
 
 val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 val ciVersionName = "0.1.$ciVersionCode"
+val hasPersistentSigningKey = !System.getenv("CREATZ_KEYSTORE_PATH").isNullOrBlank()
 
 android {
     namespace = "com.creatz.music"
@@ -43,7 +44,11 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("ciStable")
+            // Keep Android's standard debug key for preview builds.
+            // Use the persistent upload key only when all CI secrets were validated.
+            if (hasPersistentSigningKey) {
+                signingConfig = signingConfigs.getByName("ciStable")
+            }
         }
     }
 
