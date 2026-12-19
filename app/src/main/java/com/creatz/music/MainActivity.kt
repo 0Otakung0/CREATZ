@@ -320,6 +320,9 @@ private fun CREATZMainContent() {
     val analysisStates = remember { mutableStateMapOf<String, String>() }
     var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
     var showFullLyrics by remember { mutableStateOf(false) }
+    var followLyricsPlayback by remember { mutableStateOf(true) }
+    var isSeeking by remember { mutableStateOf(false) }
+    var seekPreviewPosition by remember { mutableIntStateOf(0) }
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
@@ -405,6 +408,8 @@ private fun CREATZMainContent() {
             activeDemoUri = uri
             playingUri = uri
             playerPosition = 0
+            seekPreviewPosition = 0
+            isSeeking = false
             playerDuration = 0
         }.onFailure {
             playbackMessage = "This audio file could not be opened."
@@ -1539,7 +1544,7 @@ private fun CREATZMainContent() {
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { selectedPlayerUri = null }) {
-                                Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = Color.White)
+                                Icon(Icons.Default.KeyboardArrowDown, "Minimize player", tint = Color.White)
                             }
                             Spacer(Modifier.weight(1f))
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1547,9 +1552,7 @@ private fun CREATZMainContent() {
                                 Text("CREATZ PLAYER", color = muted, style = MaterialTheme.typography.labelSmall)
                             }
                             Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { selectedPlayerUri = null }) {
-                                Icon(Icons.Default.ExpandMore, "Minimize player", tint = muted)
-                            }
+                            Spacer(Modifier.size(48.dp))
                         }
                         Spacer(Modifier.height(18.dp))
                         if (current != null) {
@@ -1603,10 +1606,17 @@ private fun CREATZMainContent() {
                             }
                             Spacer(Modifier.height(24.dp))
                             Slider(
-                                value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
+                                value = (if (isSeeking) seekPreviewPosition else playerPosition)
+                                    .coerceIn(0, playerDuration.coerceAtLeast(1)).toFloat(),
                                 onValueChange = { value ->
-                                    playerPosition = value.toInt()
-                                    runCatching { player?.seekTo(value.toLong()) }
+                                    isSeeking = true
+                                    seekPreviewPosition = value.toInt()
+                                },
+                                onValueChangeFinished = {
+                                    val target = seekPreviewPosition.coerceIn(0, playerDuration.coerceAtLeast(0))
+                                    runCatching { player?.seekTo(target.toLong()) }
+                                    playerPosition = target
+                                    isSeeking = false
                                 },
                                 valueRange = 0f..playerDuration.coerceAtLeast(1).toFloat(),
                                 colors = SliderDefaults.colors(
@@ -1675,9 +1685,15 @@ private fun CREATZMainContent() {
                                 PlayerInfoTile(
                                     Modifier.weight(1f),
                                     "KEY",
-                                    result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—"
+                                    result?.keyLabel ?: current.second.musicalKey.ifBlank {
+                                        if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—"
+                                    }
                                 )
-                                PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—")
+                                PlayerInfoTile(
+                                    Modifier.weight(1f),
+                                    "BPM",
+                                    result?.bpm?.toString() ?: current.second.bpm.ifBlank { "—" }
+                                )
                             }
                             val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
                                 LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
@@ -1736,8 +1752,8 @@ private fun CREATZMainContent() {
                             }
                             if (showFullLyrics) {
                                 val lyricsListState = rememberLazyListState()
-                                LaunchedEffect(activeLyricIndex, showFullLyrics) {
-                                    if (showFullLyrics && activeLyricIndex >= 0) {
+                                LaunchedEffect(activeLyricIndex, showFullLyrics, followLyricsPlayback) {
+                                    if (showFullLyrics && followLyricsPlayback && activeLyricIndex >= 0) {
                                         lyricsListState.animateScrollToItem(activeLyricIndex, scrollOffset = -180)
                                     }
                                 }
@@ -1763,7 +1779,17 @@ private fun CREATZMainContent() {
                                                     letterSpacing = 1.5.sp
                                                 )
                                                 Spacer(Modifier.weight(1f))
-                                                Spacer(Modifier.size(48.dp))
+                                                TextButton(
+                                                    onClick = { followLyricsPlayback = !followLyricsPlayback },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                                ) {
+                                                    Text(
+                                                        if (followLyricsPlayback) "FOLLOWING" else "FOLLOW",
+                                                        color = if (followLyricsPlayback) accent else muted,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
                                             }
                                             Text(
                                                 current.third.name,
@@ -1802,12 +1828,18 @@ private fun CREATZMainContent() {
                                                         lineHeight = if (isActive) 43.sp else 36.sp,
                                                         modifier = Modifier
                                                             .fillMaxWidth()
+                                                            .background(
+                                                                if (isActive) Color(0xFF2B202B) else Color.Transparent,
+                                                                RoundedCornerShape(18.dp)
+                                                            )
                                                             .clickable(enabled = isSynced) {
                                                                 val target = line.startMs ?: return@clickable
                                                                 player?.seekTo(target)
                                                                 playerPosition = target.toInt().coerceAtLeast(0)
+                                                                seekPreviewPosition = playerPosition
+                                                                followLyricsPlayback = true
                                                             }
-                                                            .padding(vertical = 15.dp)
+                                                            .padding(horizontal = 16.dp, vertical = 15.dp)
                                                     )
                                                 }
                                             }
