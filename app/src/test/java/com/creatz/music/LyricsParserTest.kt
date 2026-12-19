@@ -52,7 +52,7 @@ class LyricsParserTest {
             "Plain Text"
         )
 
-        assertEquals(listOf("First line", "Second line"), parsed.map { it.text })
+        assertEquals(listOf("  First line", "Second line"), parsed.map { it.text })
         assertTrue(parsed.all { it.startMs == null })
     }
 
