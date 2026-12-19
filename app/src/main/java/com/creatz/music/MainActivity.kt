@@ -1404,7 +1404,7 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(p.name, fontWeight = FontWeight.SemiBold)
             val totalDemos = p.songs.sumOf { it.demos.size }
-            Text("${p.genre}  •  ${p.songs.size} tracks  •  $totalDemos demos", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
+            Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
         }
     }
 }
