@@ -72,6 +72,8 @@ data class Song(
     val bpm: String = "",
     val musicalKey: String = "",
     val lyrics: String = "",
+    val lyricsFormat: String = "Plain Text",
+    val lyricsFileName: String = "",
     val productionNotes: String = "",
     val status: String = "Idea"
 )
@@ -114,6 +116,8 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                     name = s.optString("name"), demos = demos,
                     genre = s.optString("genre"), bpm = s.optString("bpm"),
                     musicalKey = s.optString("musicalKey"), lyrics = s.optString("lyrics"),
+                    lyricsFormat = s.optString("lyricsFormat", "Plain Text"),
+                    lyricsFileName = s.optString("lyricsFileName"),
                     productionNotes = s.optString("productionNotes"),
                     status = s.optString("status", "Idea")
                 )
@@ -146,6 +150,7 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
                 .put("name", s.name).put("demos", demos)
                 .put("genre", s.genre).put("bpm", s.bpm)
                 .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
+                .put("lyricsFormat", s.lyricsFormat).put("lyricsFileName", s.lyricsFileName)
                 .put("productionNotes", s.productionNotes).put("status", s.status))
         }
         val coverPath = backupPaths?.get(p.coverUri)
@@ -204,6 +209,10 @@ fun CREATZ() {
     var trackBpm by remember { mutableStateOf("") }
     var trackKey by remember { mutableStateOf("") }
     var trackLyrics by remember { mutableStateOf("") }
+    var trackLyricsFormat by remember { mutableStateOf("Plain Text") }
+    var trackLyricsFileName by remember { mutableStateOf("") }
+    var lyricsImportBusy by remember { mutableStateOf(false) }
+    var lyricsImportError by remember { mutableStateOf<String?>(null) }
     var trackProductionNotes by remember { mutableStateOf("") }
     var trackStatus by remember { mutableStateOf("Idea") }
     var showTrackEditor by remember { mutableStateOf(false) }
@@ -647,6 +656,50 @@ fun CREATZ() {
         }
     }
 
+    val lyricsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val projectIndex = opened
+        val trackIndex = editingTrack
+        if (uri != null && projectIndex in projects.indices && trackIndex in projects[projectIndex].songs.indices) {
+            lyricsImportBusy = true
+            lyricsImportError = null
+            backupExecutor.execute {
+                val result = runCatching {
+                    val displayName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                        .orEmpty()
+                    val content = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Could not read this lyrics file.")
+                    if (content.length > 1_048_576) throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                    val extension = displayName.substringAfterLast('.', "").lowercase()
+                    val format = when {
+                        extension == "lrc" || Regex("(?m)^\\s*\\[\\d{1,2}:\\d{2}").containsMatchIn(content) -> "LRC"
+                        extension in listOf("ttml", "ttlm", "xml") || content.contains("<tt", ignoreCase = true) -> "TTML"
+                        else -> "Plain Text"
+                    }
+                    Triple(content, format, displayName)
+                }
+                mainHandler.post {
+                    lyricsImportBusy = false
+                    result.onSuccess { (content, format, displayName) ->
+                        val project = projects[projectIndex]
+                        val song = project.songs[trackIndex]
+                        projects = projects.toMutableList().also { list ->
+                            list[projectIndex] = project.copy(songs = project.songs.toMutableList().also { songs ->
+                                songs[trackIndex] = song.copy(lyrics = content, lyricsFormat = format, lyricsFileName = displayName)
+                            })
+                        }
+                        trackLyrics = content
+                        trackLyricsFormat = format
+                        trackLyricsFileName = displayName
+                        save()
+                    }.onFailure {
+                        lyricsImportError = it.message ?: "Could not import lyrics."
+                    }
+                }
+            }
+        }
+    }
+
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val albumIndex = opened
         val trackIndex = selectedTrack
@@ -879,6 +932,9 @@ fun CREATZ() {
                                         trackBpm = s.bpm
                                         trackKey = s.musicalKey
                                         trackLyrics = s.lyrics
+                                        trackLyricsFormat = s.lyricsFormat
+                                        trackLyricsFileName = s.lyricsFileName
+                                        lyricsImportError = null
                                         trackProductionNotes = s.productionNotes
                                         trackStatus = s.status
                                         showTrackEditor = true
@@ -1342,6 +1398,42 @@ fun CREATZ() {
                                 )
                                 PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—")
                             }
+                            val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
+                                LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
+                            }
+                            if (current.second.lyrics.isNotBlank()) {
+                                val activeLyricIndex = lyricLines.indexOfLast { line ->
+                                    line.startMs != null && line.startMs <= playerPosition.toLong()
+                                }
+                                Spacer(Modifier.height(24.dp))
+                                Column(
+                                    Modifier.fillMaxWidth().background(Color(0xFF211E26), RoundedCornerShape(20.dp)).padding(18.dp)
+                                ) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("LYRICS", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.weight(1f))
+                                        Text(current.second.lyricsFormat, color = muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                    if (lyricLines.isEmpty()) {
+                                        Text("No readable lyric lines found.", color = muted)
+                                    } else {
+                                        lyricLines.forEachIndexed { index, line ->
+                                            val isActive = line.startMs != null && index == activeLyricIndex
+                                            Text(
+                                                line.text.ifBlank { "♪" },
+                                                color = if (isActive) Color.White else muted,
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                                style = if (isActive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.height(18.dp))
+                                Placeholder("No lyrics yet", "Add lyrics from Track details to see them here while listening.")
+                            }
                             if (current.third.note.isNotBlank()) {
                                 Spacer(Modifier.height(16.dp))
                                 Surface(
@@ -1377,7 +1469,15 @@ fun CREATZ() {
                             OutlinedTextField(trackKey, { trackKey = it }, label = { Text("Key") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
                         OutlinedTextField(trackStatus, { trackStatus = it }, label = { Text("Production status") }, singleLine = true)
-                        OutlinedTextField(trackLyrics, { trackLyrics = it }, label = { Text("Lyrics") }, minLines = 4)
+                        Text("LYRICS  •  ${trackLyricsFormat.uppercase()}", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        if (trackLyricsFileName.isNotBlank()) Text(trackLyricsFileName, color = muted, style = MaterialTheme.typography.labelSmall)
+                        OutlinedButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, enabled = !lyricsImportBusy, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(8.dp)); Text(if (lyricsImportBusy) "Importing lyrics…" else "Import LRC / TTML / Text file")
+                        }
+                        if (lyricsImportBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        lyricsImportError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
+                        OutlinedTextField(trackLyrics, { trackLyrics = it; trackLyricsFormat = "Plain Text"; trackLyricsFileName = "" }, label = { Text("Lyrics text") }, minLines = 5)
+                        Text("Imported timestamped files keep their timing until you edit the text manually.", color = muted, style = MaterialTheme.typography.labelSmall)
                         OutlinedTextField(trackProductionNotes, { trackProductionNotes = it }, label = { Text("Production notes") }, minLines = 3)
                     }
                 },
@@ -1387,7 +1487,8 @@ fun CREATZ() {
                             val project = projects[opened]
                             val updatedSong = project.songs[editingTrack].copy(
                                 genre = trackGenre.trim(), bpm = trackBpm.trim(), musicalKey = trackKey.trim(),
-                                lyrics = trackLyrics, productionNotes = trackProductionNotes,
+                                lyrics = trackLyrics, lyricsFormat = trackLyricsFormat,
+                                lyricsFileName = trackLyricsFileName, productionNotes = trackProductionNotes,
                                 status = trackStatus.trim().ifBlank { "Idea" }
                             )
                             projects = projects.toMutableList().also { list ->
