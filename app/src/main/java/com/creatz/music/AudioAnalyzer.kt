@@ -155,94 +155,186 @@ object AudioAnalyzer {
 
     private fun detectBpm(samples: FloatArray): Pair<Int, Int> {
         val hop = 256
-        val envelope = DoubleArray(samples.size / hop)
-        var previous = 0.0
-        for (i in envelope.indices) {
-            val start = i * hop
+        val frameCount = samples.size / hop
+        require(frameCount >= 8) { "Not enough audio data to estimate tempo." }
+
+        // RMS onset envelope: positive energy changes emphasize attacks over sustained notes.
+        val rms = DoubleArray(frameCount)
+        for (frame in 0 until frameCount) {
+            val start = frame * hop
+            val end = min(start + hop, samples.size)
             var energy = 0.0
-            for (j in start until min(start + hop, samples.size)) {
-                val value = samples[j].toDouble()
+            for (i in start until end) {
+                val value = samples[i].toDouble()
                 energy += value * value
             }
-            val rms = sqrt(energy / hop)
-            envelope[i] = max(0.0, rms - previous)
-            previous = rms
+            rms[frame] = sqrt(energy / (end - start).coerceAtLeast(1))
         }
-        val mean = envelope.average()
-        for (i in envelope.indices) envelope[i] = max(0.0, envelope[i] - mean * 0.35)
+
+        val envelope = DoubleArray(frameCount)
+        var mean = 0.0
+        for (i in 1 until frameCount) {
+            // Blend the current rise with a small amount of local RMS to reduce isolated codec spikes.
+            val onset = max(0.0, rms[i] - rms[i - 1])
+            envelope[i] = onset
+            mean += onset
+        }
+        mean /= frameCount.coerceAtLeast(1)
+        var variance = 0.0
+        for (i in envelope.indices) {
+            envelope[i] = max(0.0, envelope[i] - mean * 0.5)
+            variance += envelope[i] * envelope[i]
+        }
+        if (variance <= 1e-12) return 0 to 0
+
         val minLag = (60.0 * TARGET_RATE / (hop * 200.0)).toInt().coerceAtLeast(1)
-        val maxLag = (60.0 * TARGET_RATE / (hop * 60.0)).toInt().coerceAtMost(envelope.size / 2)
+        val maxLag = (60.0 * TARGET_RATE / (hop * 60.0)).toInt().coerceAtMost(frameCount / 2)
+        if (maxLag <= minLag) return 0 to 0
+
+        val correlations = DoubleArray(maxLag + 1)
+        for (lag in minLag..maxLag) {
+            var cross = 0.0
+            var leftEnergy = 0.0
+            var rightEnergy = 0.0
+            for (i in 0 until frameCount - lag) {
+                val a = envelope[i]
+                val b = envelope[i + lag]
+                cross += a * b
+                leftEnergy += a * a
+                rightEnergy += b * b
+            }
+            val denominator = sqrt(leftEnergy * rightEnergy)
+            correlations[lag] = if (denominator > 1e-12) cross / denominator else 0.0
+        }
+
         var bestLag = minLag
         var best = Double.NEGATIVE_INFINITY
-        var second = 0.0
         for (lag in minLag..maxLag) {
-            var correlation = 0.0
-            for (i in 0 until envelope.size - lag) correlation += envelope[i] * envelope[i + lag]
-            if (correlation > best) { second = best; best = correlation; bestLag = lag }
-            else if (correlation > second) second = correlation
+            if (correlations[lag] > best) {
+                best = correlations[lag]
+                bestLag = lag
+            }
         }
-        val raw = 60.0 * TARGET_RATE / (bestLag * hop)
-        val normalized = when {
-            raw < 75 -> raw * 2
-            raw > 150 -> raw / 2
-            else -> raw
+        if (best <= 0.0) return 0 to 0
+
+        // Parabolic interpolation around the peak gives finer tempo resolution than integer-hop lags.
+        val left = correlations.getOrElse(bestLag - 1) { correlations[bestLag] }
+        val center = correlations[bestLag]
+        val right = correlations.getOrElse(bestLag + 1) { correlations[bestLag] }
+        val curvature = left - 2.0 * center + right
+        val adjustment = if (kotlin.math.abs(curvature) > 1e-12) {
+            (0.5 * (left - right) / curvature).coerceIn(-0.5, 0.5)
+        } else 0.0
+        val refinedLag = bestLag + adjustment
+        val rawBpm = 60.0 * TARGET_RATE / (refinedLag * hop)
+        val normalizedBpm = when {
+            rawBpm < 75.0 -> rawBpm * 2.0
+            rawBpm > 150.0 -> rawBpm / 2.0
+            else -> rawBpm
         }.coerceIn(60.0, 200.0)
-        val confidence = if (best <= 0.0) 0 else ((best - max(0.0, second)) / best * 100).toInt().coerceIn(0, 100)
-        return normalized.toInt() to confidence
+
+        // Confidence compares the selected peak with other distinct local peaks, not adjacent bins.
+        var secondPeak = 0.0
+        for (lag in minLag..maxLag) {
+            val value = correlations[lag]
+            val isLocalPeak = value >= correlations.getOrElse(lag - 1) { Double.NEGATIVE_INFINITY } &&
+                value >= correlations.getOrElse(lag + 1) { Double.NEGATIVE_INFINITY }
+            if (isLocalPeak && kotlin.math.abs(lag - bestLag) > 2 && value > secondPeak) secondPeak = value
+        }
+        val confidence = (((best - secondPeak) / best) * 100.0).toInt().coerceIn(0, 100)
+        return normalizedBpm.toInt() to confidence
     }
 
     private fun detectKey(samples: FloatArray): Triple<Int, Boolean, Int> {
-        val chroma = DoubleArray(12)
-        val windowSize = 4096
-        val step = 2048
-        val maxStart = min(samples.size - windowSize, TARGET_RATE * 45)
-        var windows = 0
-        var start = 0
-        while (start <= maxStart) {
-            val spectrum = DoubleArray(12)
+        // Longer windows improve low-frequency resolution. Evenly spaced windows cover the
+        // whole track (up to three minutes) instead of analyzing only its intro.
+        val windowSize = 8192
+        if (samples.size < windowSize) throw IllegalArgumentException("Not enough audio data to estimate the key.")
+        val maxStart = samples.size - windowSize
+        val analysisSpan = min(maxStart, TARGET_RATE * 180)
+        val frameCount = min(24, (analysisSpan / windowSize + 1).coerceAtLeast(1))
+        val hann = DoubleArray(windowSize) { i ->
+            0.5 - 0.5 * cos(2.0 * PI * i / (windowSize - 1))
+        }
+        val frequencies = DoubleArray(60)
+        val coefficients = DoubleArray(60)
+        val weights = DoubleArray(60)
+        for (octave in 0 until 5) {
             for (note in 0 until 12) {
-                val midiBase = 48 + note
-                var energy = 0.0
-                for (octave in 0..3) {
-                    val frequency = 440.0 * 2.0.pow((midiBase + octave * 12 - 69) / 12.0)
-                    if (frequency < TARGET_RATE / 2.0) energy += goertzel(samples, start, windowSize, frequency)
-                }
-                spectrum[note] = energy
+                val index = octave * 12 + note
+                val midi = 36 + note + octave * 12 // C2 through B6
+                val frequency = 440.0 * 2.0.pow((midi - 69) / 12.0)
+                frequencies[index] = frequency
+                coefficients[index] = 2.0 * cos(2.0 * PI * frequency / TARGET_RATE)
+                weights[index] = 1.0 / (1.0 + octave * 0.12)
+            }
+        }
+
+        val chroma = DoubleArray(12)
+        var validFrames = 0
+        for (frame in 0 until frameCount) {
+            val start = if (frameCount == 1) 0 else (frame.toLong() * analysisSpan / (frameCount - 1)).toInt()
+            val spectrum = DoubleArray(12)
+            for (index in frequencies.indices) {
+                val energy = goertzel(samples, start, windowSize, hann, coefficients[index])
+                spectrum[index % 12] += energy * weights[index]
             }
             val total = spectrum.sum()
             if (total > 1e-12) {
-                for (i in 0..11) chroma[i] += spectrum[i] / total
-                windows++
+                for (note in 0 until 12) chroma[note] += spectrum[note] / total
+                validFrames++
             }
-            start += step
         }
-        require(windows > 0) { "Not enough audio data to estimate the key." }
-        val normalized = chroma.map { it / windows }.toDoubleArray()
+        require(validFrames > 0) { "Not enough tonal content to estimate the key." }
+
+        // Normalize chroma and use centered cosine similarity against major/minor key profiles.
+        val average = DoubleArray(12) { chroma[it] / validFrames }
+        val chromaMean = average.average()
+        val centeredChroma = DoubleArray(12) { average[it] - chromaMean }
+        val chromaNorm = sqrt(centeredChroma.sumOf { it * it })
+        if (chromaNorm <= 1e-12) return Triple(0, true, 0)
+
         var bestScore = Double.NEGATIVE_INFINITY
         var runnerUp = Double.NEGATIVE_INFINITY
         var bestRoot = 0
         var bestMajor = true
-        for (root in 0..11) {
+        for (root in 0 until 12) {
             for (major in listOf(true, false)) {
                 val profile = if (major) majorProfile else minorProfile
-                var score = 0.0
-                for (i in 0..11) score += normalized[(i + root) % 12] * profile[i]
-                if (score > bestScore) { runnerUp = bestScore; bestScore = score; bestRoot = root; bestMajor = major }
-                else if (score > runnerUp) runnerUp = score
+                val profileMean = profile.average()
+                var dot = 0.0
+                var profileEnergy = 0.0
+                for (i in 0 until 12) {
+                    val value = profile[i] - profileMean
+                    dot += centeredChroma[(i + root) % 12] * value
+                    profileEnergy += value * value
+                }
+                val score = if (profileEnergy > 1e-12) dot / (chromaNorm * sqrt(profileEnergy)) else -1.0
+                if (score > bestScore) {
+                    runnerUp = bestScore
+                    bestScore = score
+                    bestRoot = root
+                    bestMajor = major
+                } else if (score > runnerUp) {
+                    runnerUp = score
+                }
             }
         }
-        val confidence = if (bestScore <= 0.0) 0 else (((bestScore - runnerUp) / bestScore) * 100).toInt().coerceIn(0, 100)
+        val confidence = (((bestScore - runnerUp).coerceAtLeast(0.0)) * 100.0).toInt().coerceIn(0, 100)
         return Triple(bestRoot, bestMajor, confidence)
     }
 
-    private fun goertzel(data: FloatArray, offset: Int, size: Int, frequency: Double): Double {
-        val omega = 2.0 * PI * frequency / TARGET_RATE
-        val coefficient = 2.0 * cos(omega)
+    private fun goertzel(
+        data: FloatArray,
+        offset: Int,
+        size: Int,
+        window: DoubleArray,
+        coefficient: Double
+    ): Double {
         var q1 = 0.0
         var q2 = 0.0
         for (i in 0 until size) {
-            val window = 0.5 - 0.5 * cos(2.0 * PI * i / (size - 1))
-            val q0 = data[offset + i] * window + coefficient * q1 - q2
+            val q0 = data[offset + i] * window[i] + coefficient * q1 - q2
             q2 = q1
             q1 = q0
         }
