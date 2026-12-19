@@ -24,6 +24,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,6 +45,7 @@ import java.util.concurrent.Executors
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.delay
 
 private val bg = Color(0xFF101013)
 private val card = Color(0xFF1D1D23)
@@ -207,6 +210,11 @@ fun CREATZ() {
     var metadataTrack by remember { mutableStateOf("") }
     var pendingMetadataFile by remember { mutableStateOf<File?>(null) }
     var pendingMetadataUri by remember { mutableStateOf<String?>(null) }
+    val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
+    val analysisStates = remember { mutableStateMapOf<String, String>() }
+    var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
+    var playerPosition by remember { mutableIntStateOf(0) }
+    var playerDuration by remember { mutableIntStateOf(0) }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -248,17 +256,29 @@ fun CREATZ() {
         save()
     }
 
-    fun startAnalysis(uri: String) {
-        analyzingUri = uri
-        analysisBusy = true
-        analysisResult = null
-        analysisError = null
+    fun startAnalysis(uri: String, showDialog: Boolean = true) {
+        if (analysisStates[uri] == "Analyzing…") return
+        if (showDialog) {
+            analyzingUri = uri
+            analysisBusy = true
+            analysisResult = null
+            analysisError = null
+        }
+        analysisStates[uri] = "Analyzing…"
+        analysisResults.remove(uri)
         backupExecutor.execute {
             val result = runCatching { AudioAnalyzer.analyze(ctx, Uri.parse(uri)) }
             mainHandler.post {
-                analysisBusy = false
-                result.onSuccess { analysisResult = it }
-                    .onFailure { analysisError = it.message ?: "Could not analyze this audio file." }
+                result.onSuccess {
+                    analysisResults[uri] = it
+                    analysisStates[uri] = "Ready"
+                    if (showDialog && analyzingUri == uri) analysisResult = it
+                }.onFailure {
+                    val message = it.message ?: "Could not analyze this audio file."
+                    analysisStates[uri] = message
+                    if (showDialog && analyzingUri == uri) analysisError = message
+                }
+                if (showDialog && analyzingUri == uri) analysisBusy = false
             }
         }
     }
@@ -542,6 +562,7 @@ fun CREATZ() {
                 )
             }
             save()
+            startAnalysis(uri.toString(), showDialog = false)
         }
     }
 
@@ -811,9 +832,12 @@ fun CREATZ() {
                                     Text(demo.name, fontWeight = FontWeight.SemiBold)
                                     Text("$song  •  $album", color = muted, style = MaterialTheme.typography.bodySmall)
                                 }
-                                IconButton(onClick = { playDemo(demo.uri) }) {
-                                    Icon(if (playingUri == demo.uri) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                        if (playingUri == demo.uri) "Stop demo" else "Play demo", tint = accent)
+                                IconButton(onClick = {
+                                    selectedPlayerUri = demo.uri
+                                    if (playingUri != demo.uri) playDemo(demo.uri)
+                                }) {
+                                    Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        if (playingUri == demo.uri) "Playing demo" else "Open player", tint = accent)
                                 }
                                 IconButton(onClick = { updateDemo(demo.uri) { it.copy(favorite = !it.favorite) } }) {
                                     Icon(if (demo.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -823,17 +847,50 @@ fun CREATZ() {
                                     editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
                                 }) { Icon(Icons.Default.Edit, "Edit demo", tint = muted) }
                             }
-                            Row(Modifier.fillMaxWidth().padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { compareA = demo.uri }) { Text(if (compareA == demo.uri) "✓ A" else "Set A") }
-                                TextButton(onClick = { compareB = demo.uri }) { Text(if (compareB == demo.uri) "✓ B" else "Set B") }
-                                TextButton(onClick = { startAnalysis(demo.uri) }) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(onClick = { compareA = demo.uri }, modifier = Modifier.weight(1f)) {
+                                    Text(if (compareA == demo.uri) "✓ A" else "Set A", maxLines = 1)
+                                }
+                                TextButton(onClick = { compareB = demo.uri }, modifier = Modifier.weight(1f)) {
+                                    Text(if (compareB == demo.uri) "✓ B" else "Set B", maxLines = 1)
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 28.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(
+                                    onClick = { startAnalysis(demo.uri) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Icon(Icons.Default.GraphicEq, null, modifier = Modifier.size(16.dp))
-                                    Text(" Detect key & BPM")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Key & BPM", maxLines = 1)
                                 }
-                                TextButton(onClick = { startMetadataEdit(demo.uri) }) {
+                                TextButton(
+                                    onClick = { startMetadataEdit(demo.uri) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
-                                    Text(" Edit file tags")
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Edit tags", maxLines = 1)
                                 }
+                            }
+                            when (analysisStates[demo.uri]) {
+                                "Analyzing…" -> Text("Analyzing key & BPM…", color = muted, style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(start = 36.dp, top = 2.dp))
+                                "Ready" -> analysisResults[demo.uri]?.let { result ->
+                                    Text("${result.keyLabel}  •  ${result.bpm} BPM", color = accent,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(start = 36.dp, top = 2.dp))
+                                }
+                                null -> Unit
+                                else -> Text("Analysis unavailable: ${analysisStates[demo.uri]}", color = muted,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(start = 36.dp, top = 2.dp))
                             }
                             if (demo.note.isNotBlank()) Text(demo.note, color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
@@ -890,6 +947,125 @@ fun CREATZ() {
                     TextButton(onClick = { showRestoreConfirm = false }) { Text("Cancel") }
                 }
             )
+        }
+        if (selectedPlayerUri != null) {
+            val allDemos = projects.flatMap { project ->
+                project.songs.flatMap { song ->
+                    song.demos.map { demo -> Triple(project, song, demo) }
+                }
+            }
+            val currentIndex = allDemos.indexOfFirst { it.third.uri == selectedPlayerUri }
+            val current = allDemos.getOrNull(currentIndex)
+            LaunchedEffect(selectedPlayerUri, playingUri) {
+                while (selectedPlayerUri != null) {
+                    playerPosition = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
+                    playerDuration = runCatching { player?.duration ?: 0 }.getOrDefault(0)
+                    delay(400)
+                }
+            }
+            Dialog(
+                onDismissRequest = { selectedPlayerUri = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(10.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xFF17151B)
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { selectedPlayerUri = null }) { Icon(Icons.Default.KeyboardArrowDown, "Close player") }
+                            Spacer(Modifier.weight(1f))
+                            Text("NOW PLAYING", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.weight(1f))
+                            Icon(Icons.Default.MoreHoriz, "More options", tint = muted)
+                        }
+                        Spacer(Modifier.height(22.dp))
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(1f)
+                                .background(Color(0xFF352A38), RoundedCornerShape(22.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (current != null && current.first.coverUri.isNotBlank()) {
+                                CoverArt(current.first.coverUri, Modifier.fillMaxSize())
+                            } else {
+                                Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(104.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(28.dp))
+                        if (current != null) {
+                            Text(current.third.name, style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text("\${current.second.name}  •  \${current.first.name}", color = muted,
+                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                            Spacer(Modifier.height(24.dp))
+                            Slider(
+                                value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
+                                onValueChange = { value ->
+                                    playerPosition = value.toInt()
+                                    runCatching { player?.seekTo(value.toInt()) }
+                                },
+                                valueRange = 0f..(playerDuration.coerceAtLeast(1).toFloat())
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatPlayerTime(playerPosition), color = muted, style = MaterialTheme.typography.labelSmall)
+                                Text("-\${formatPlayerTime((playerDuration - playerPosition).coerceAtLeast(0))}",
+                                    color = muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        allDemos.getOrNull(currentIndex - 1)?.let {
+                                            selectedPlayerUri = it.third.uri
+                                            playDemo(it.third.uri)
+                                        }
+                                    },
+                                    enabled = currentIndex > 0
+                                ) { Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(38.dp)) }
+                                FilledIconButton(
+                                    onClick = { playDemo(current.third.uri) },
+                                    modifier = Modifier.size(72.dp),
+                                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
+                                ) {
+                                    Icon(
+                                        if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        "Play or pause", modifier = Modifier.size(38.dp), tint = Color.White
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        allDemos.getOrNull(currentIndex + 1)?.let {
+                                            selectedPlayerUri = it.third.uri
+                                            playDemo(it.third.uri)
+                                        }
+                                    },
+                                    enabled = currentIndex >= 0 && currentIndex < allDemos.lastIndex
+                                ) { Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(38.dp)) }
+                            }
+                            Spacer(Modifier.height(26.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val result = analysisResults[current.third.uri]
+                                PlayerInfoTile(Modifier.weight(1f), "KEY", result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—")
+                                PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—")
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Text(current.third.note.ifBlank { "Demo version • \${current.third.name}" },
+                                color = muted, style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.fillMaxWidth())
+                        } else {
+                            Text("This demo is no longer available.", color = muted)
+                        }
+                    }
+                }
+            }
         }
         if (showTrackEditor) {
             AlertDialog(
@@ -1062,6 +1238,22 @@ fun CREATZ() {
                 dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } }
             )
         }
+    }
+}
+
+private fun formatPlayerTime(milliseconds: Int): String {
+    val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
+@Composable
+private fun PlayerInfoTile(modifier: Modifier, label: String, value: String) {
+    Column(
+        modifier.background(card, RoundedCornerShape(16.dp)).padding(16.dp)
+    ) {
+        Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text(value, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 6.dp), maxLines = 1)
     }
 }
 
