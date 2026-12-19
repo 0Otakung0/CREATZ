@@ -112,6 +112,7 @@ fun CREATZ() {
 
     var projects by remember { mutableStateOf(readProjects()) }
     var page by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
     var opened by remember { mutableIntStateOf(-1) }
     var selectedTrack by remember { mutableIntStateOf(-1) }
     var showDialog by remember { mutableStateOf(false) }
@@ -304,9 +305,24 @@ fun CREATZ() {
                         Text(p.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("${p.genre}  •  ${p.songs.size} tracks", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
                         if (p.concept.isNotBlank()) Text(p.concept, color = muted, modifier = Modifier.padding(bottom = 18.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                            placeholder = { Text("Search tracks, lyrics, genre or status") },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
+                            singleLine = true
+                        )
                         Heading("Tracklist")
+                        val query = searchQuery.trim()
+                        val filteredSongs = p.songs.withIndex().filter { (_, song) ->
+                            query.isBlank() || listOf(song.name, song.genre, song.status, song.musicalKey, song.lyrics, song.productionNotes)
+                                .any { it.contains(query, ignoreCase = true) }
+                        }
                         if (p.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
-                        p.songs.forEachIndexed { i, s ->
+                        else if (filteredSongs.isEmpty()) Placeholder("No matching tracks", "Try another title, lyric, genre or status.")
+                        filteredSongs.forEach { (i, s) ->
                             Column(
                                 Modifier.fillMaxWidth().padding(bottom = 10.dp)
                                     .background(card, RoundedCornerShape(16.dp)).padding(14.dp)
@@ -374,9 +390,28 @@ fun CREATZ() {
                         }
                     } else {
                         Text("Albums", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Your projects, one place.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        Text("Your projects, one place.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            placeholder = { Text("Search albums, tracks or concepts") },
+                            leadingIcon = { Icon(Icons.Default.Search, null) },
+                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
+                            singleLine = true
+                        )
+                        val query = searchQuery.trim()
+                        val filteredProjects = projects.withIndex().filter { (_, project) ->
+                            query.isBlank() ||
+                                listOf(project.name, project.genre, project.concept).any { it.contains(query, ignoreCase = true) } ||
+                                project.songs.any { song ->
+                                    listOf(song.name, song.genre, song.status, song.musicalKey, song.lyrics, song.productionNotes)
+                                        .any { it.contains(query, ignoreCase = true) }
+                                }
+                        }
                         if (projects.isEmpty()) Placeholder("No albums yet", "Tap + to create your first album.")
-                        projects.forEachIndexed { i, p -> ProjectRow(p, i) { opened = i } }
+                        else if (filteredProjects.isEmpty()) Placeholder("No matching albums", "Try a different album title, track name or concept.")
+                        filteredProjects.forEach { (i, p) -> ProjectRow(p, i) { opened = i } }
                     }
                     2 -> {
                         Text("Demo library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
