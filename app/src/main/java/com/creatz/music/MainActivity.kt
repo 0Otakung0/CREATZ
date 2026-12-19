@@ -1248,10 +1248,10 @@ private fun CREATZMainContent() {
                                         TextButton(onClick = {
                                             val deletedProject = projectPendingDeletion
                                             val deletedDemoUris = deletedProject.songs.flatMap { it.demos }.map { it.uri }.toSet()
-                                            if (activeDemoUri in deletedDemoUris) stopPlayback()
-                                            if (selectedPlayerUri in deletedDemoUris) selectedPlayerUri = null
-                                            if (compareA in deletedDemoUris) compareA = null
-                                            if (compareB in deletedDemoUris) compareB = null
+                                            if (activeDemoUri?.let { it in deletedDemoUris } == true) stopPlayback()
+                                            if (selectedPlayerUri?.let { it in deletedDemoUris } == true) selectedPlayerUri = null
+                                            if (compareA?.let { it in deletedDemoUris } == true) compareA = null
+                                            if (compareB?.let { it in deletedDemoUris } == true) compareB = null
                                             projects = projects.filterIndexed { index, _ -> index != pendingDeleteProject }
                                             save()
                                             if (deletedProject.coverUri.isNotBlank() &&
