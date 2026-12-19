@@ -59,6 +59,9 @@ private val card = Color(0xFF1D1D23)
 private val muted = Color(0xFF9B9BA5)
 private val accent = Color(0xFFCE82A0)
 
+private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
+private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
+
 data class DemoVersion(
     val name: String,
     val uri: String,
@@ -85,7 +88,8 @@ data class Project(
     val songs: List<Song> = emptyList(),
     val coverUri: String = "",
     val moodboard: String = "",
-    val kind: String = "Album"
+    val kind: String = "Album",
+    val stage: String = "Concept"
 )
 
 private fun parseProjects(json: String): List<Project> = runCatching {
@@ -126,7 +130,8 @@ private fun parseProjects(json: String): List<Project> = runCatching {
         ).copy(
             coverUri = p.optString("coverUri"),
             moodboard = p.optString("moodboard"),
-            kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" }
+            kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
+            stage = p.optString("stage", "Concept").ifBlank { "Concept" }
         )
     }
 }.getOrDefault(emptyList())
@@ -159,7 +164,7 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
             .put("concept", p.concept).put("songs", songs)
             .put("coverUri", if (backupPaths == null) p.coverUri else (coverPath ?: ""))
             .put("coverBackupPath", coverPath ?: "")
-            .put("moodboard", p.moodboard).put("kind", p.kind))
+            .put("moodboard", p.moodboard).put("kind", p.kind).put("stage", p.stage))
     }
     return arr.toString()
 }
@@ -438,6 +443,7 @@ fun CREATZ() {
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
     var editReleaseCoverUri by remember { mutableStateOf("") }
+    var editReleaseStage by remember { mutableStateOf("Concept") }
 
     DisposableEffect(backupExecutor) {
         onDispose { backupExecutor.shutdown() }
@@ -876,12 +882,14 @@ fun CREATZ() {
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Text("${p.kind}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}", color = muted, modifier = Modifier.padding(top = 6.dp))
+                                Text("Stage · ${p.stage}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                             }
                             TextButton(onClick = {
                                 editReleaseName = p.name
                                 editReleaseGenre = p.genre
                                 editReleaseDescription = p.concept
                                 editReleaseCoverUri = p.coverUri
+                                editReleaseStage = p.stage
                                 showEditz = true
                             }) { Text("Editz", color = accent, fontWeight = FontWeight.Bold) }
                         }
@@ -1154,8 +1162,7 @@ fun CREATZ() {
                         Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Finished releases, ready for the world.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
                         val completedReleases = projects.withIndex().filter { (_, release) ->
-                            release.kind == "Album" && release.songs.isNotEmpty() &&
-                                release.songs.all { it.status.equals("Mastered", ignoreCase = true) }
+                            release.kind == "Album" && release.stage.equals("Completed", ignoreCase = true)
                         }
                         if (completedReleases.isEmpty()) {
                             Placeholder("No finished releases yet", "When every track in an album or single reaches Mastered, it will appear here.")
@@ -1234,6 +1241,16 @@ fun CREATZ() {
                         OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
                         OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
                         OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
+                        Text("RELEASE STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            releaseStages.forEach { stage ->
+                                FilterChip(
+                                    selected = editReleaseStage == stage,
+                                    onClick = { editReleaseStage = stage },
+                                    label = { Text(stage) }
+                                )
+                            }
+                        }
                         OutlinedButton(
                             onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             modifier = Modifier.fillMaxWidth()
@@ -1253,7 +1270,8 @@ fun CREATZ() {
                                     name = editReleaseName.trim(),
                                     genre = editReleaseGenre.trim(),
                                     concept = editReleaseDescription.trim(),
-                                    coverUri = editReleaseCoverUri
+                                    coverUri = editReleaseCoverUri,
+                                    stage = editReleaseStage
                                 )
                             }
                             save()
@@ -1516,7 +1534,16 @@ fun CREATZ() {
                             OutlinedTextField(trackBpm, { trackBpm = it.filter { ch -> ch.isDigit() }.take(3) }, label = { Text("BPM") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(trackKey, { trackKey = it }, label = { Text("Key") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
-                        OutlinedTextField(trackStatus, { trackStatus = it }, label = { Text("Production status") }, singleLine = true)
+                        Text("TRACK STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            trackStages.forEach { stage ->
+                                FilterChip(
+                                    selected = trackStatus == stage,
+                                    onClick = { trackStatus = stage },
+                                    label = { Text(stage) }
+                                )
+                            }
+                        }
                         Text("LYRICS  •  ${trackLyricsFormat.uppercase()}", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (trackLyricsFileName.isNotBlank()) Text(trackLyricsFileName, color = muted, style = MaterialTheme.typography.labelSmall)
                         OutlinedButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, enabled = !lyricsImportBusy, modifier = Modifier.fillMaxWidth()) {
