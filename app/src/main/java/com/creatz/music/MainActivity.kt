@@ -390,11 +390,14 @@ private fun CREATZMainContent() {
             }
         }.firstOrNull { it.third.uri == uri }
 
-        val metadata = MediaMetadata.Builder()
+        val metadataBuilder = MediaMetadata.Builder()
             .setTitle(details?.third?.name ?: "CREATZ Demo")
-            .setArtist("Unknown")
+            .setArtist("CREATZ Studio")
             .setAlbumTitle(details?.first?.name ?: "CREATZ")
-            .build()
+        details?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { coverUri ->
+            metadataBuilder.setArtworkUri(Uri.parse(coverUri))
+        }
+        val metadata = metadataBuilder.build()
         val item = MediaItem.Builder()
             .setUri(Uri.parse(uri))
             .setMediaMetadata(metadata)
@@ -958,7 +961,7 @@ private fun CREATZMainContent() {
                                             color = Color.White
                                         )
                                         Text(
-                                            "Unknown  ·  ${activeDemo.first.name}",
+                                            "CREATZ Studio  ·  ${activeDemo.first.name}",
                                             maxLines = 1,
                                             color = muted,
                                             style = MaterialTheme.typography.labelSmall,
@@ -1594,7 +1597,7 @@ private fun CREATZMainContent() {
                                         maxLines = 2
                                     )
                                     Text(
-                                        "Unknown",
+                                        "CREATZ Studio",
                                         color = Color(0xFFE0B5C7),
                                         style = MaterialTheme.typography.titleMedium,
                                         modifier = Modifier.padding(top = 5.dp),
