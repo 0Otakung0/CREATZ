@@ -1,6 +1,7 @@
 package com.creatz.music
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +26,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,7 +70,9 @@ data class Project(
     val name: String,
     val genre: String,
     val concept: String,
-    val songs: List<Song> = emptyList()
+    val songs: List<Song> = emptyList(),
+    val coverUri: String = "",
+    val moodboard: String = ""
 )
 
 private fun parseProjects(json: String): List<Project> = runCatching {
@@ -102,6 +108,9 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                     status = s.optString("status", "Idea")
                 )
             }
+        ).copy(
+            coverUri = p.optString("coverUri"),
+            moodboard = p.optString("moodboard")
         )
     }
 }.getOrDefault(emptyList())
@@ -128,8 +137,12 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
                 .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
                 .put("productionNotes", s.productionNotes).put("status", s.status))
         }
+        val coverPath = backupPaths?.get(p.coverUri)
         arr.put(JSONObject().put("name", p.name).put("genre", p.genre)
-            .put("concept", p.concept).put("songs", songs))
+            .put("concept", p.concept).put("songs", songs)
+            .put("coverUri", if (backupPaths == null) p.coverUri else (coverPath ?: ""))
+            .put("coverBackupPath", coverPath ?: "")
+            .put("moodboard", p.moodboard))
     }
     return arr.toString()
 }
@@ -177,6 +190,7 @@ fun CREATZ() {
     var trackProductionNotes by remember { mutableStateOf("") }
     var trackStatus by remember { mutableStateOf("Idea") }
     var showTrackEditor by remember { mutableStateOf(false) }
+    var moodboardText by remember { mutableStateOf("") }
 
     fun stopPlayback() {
         runCatching { player?.stop() }
@@ -241,10 +255,22 @@ fun CREATZ() {
                 try {
                     val paths = linkedMapOf<String, String>()
                     var skippedAudio = 0
+                    var skippedImages = 0
                     ctx.contentResolver.openOutputStream(destination)?.use { output ->
                         ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                             var index = 0
                             snapshot.forEach { project ->
+                                if (project.coverUri.isNotBlank() && !paths.containsKey(project.coverUri)) {
+                                    val coverUri = Uri.parse(project.coverUri)
+                                    val coverInput = runCatching { ctx.contentResolver.openInputStream(coverUri) }.getOrNull()
+                                    if (coverInput != null) {
+                                        val coverPath = "images/${++index}_cover.jpg"
+                                        zip.putNextEntry(ZipEntry(coverPath))
+                                        coverInput.use { it.copyTo(zip, 16 * 1024) }
+                                        zip.closeEntry()
+                                        paths[project.coverUri] = coverPath
+                                    } else skippedImages++
+                                }
                                 project.songs.forEach { song ->
                                     song.demos.forEach { demo ->
                                         if (!paths.containsKey(demo.uri)) {
@@ -282,11 +308,7 @@ fun CREATZ() {
                     } ?: throw IllegalStateException("Could not create the backup file.")
                     mainHandler.post {
                         backupBusy = false
-                        backupMessage = if (skippedAudio == 0) {
-                            "Backup created. Audio files included: ${paths.size}."
-                        } else {
-                            "Backup created with ${paths.size} audio file(s); ${skippedAudio} unavailable file(s) were skipped."
-                        }
+                        backupMessage = "Backup created. ${paths.values.count { it.startsWith(\"audio/\") }} audio file(s), ${paths.values.count { it.startsWith(\"images/\") }} cover image(s) included; ${skippedAudio} audio and ${skippedImages} image file(s) unavailable."
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
@@ -305,6 +327,7 @@ fun CREATZ() {
             backupExecutor.execute {
                 try {
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
+                    val imageDirectory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
                     val extracted = mutableMapOf<String, String>()
                     var metadataText: String? = null
                     var totalBytes = 0L
@@ -316,11 +339,12 @@ fun CREATZ() {
                                     val bytes = zip.readBytes()
                                     if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
                                     metadataText = String(bytes, Charsets.UTF_8)
-                                } else if (!entry.isDirectory && entry.name.startsWith("audio/")) {
+                                } else if (!entry.isDirectory && (entry.name.startsWith("audio/") || entry.name.startsWith("images/"))) {
                                     val fileName = entry.name.substringAfterLast('/')
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                     if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
-                                        val target = File.createTempFile("creatz_", "_$fileName", audioDirectory)
+                                        val targetDirectory = if (entry.name.startsWith("images/")) imageDirectory else audioDirectory
+                                        val target = File.createTempFile("creatz_", "_$fileName", targetDirectory)
                                         target.outputStream().buffered().use { out ->
                                             val buffer = ByteArray(16 * 1024)
                                             var count = zip.read(buffer)
@@ -347,7 +371,11 @@ fun CREATZ() {
                     }
                     val restoredProjects = metadata.getJSONArray("projects")
                     for (i in 0 until restoredProjects.length()) {
-                        val songs = restoredProjects.getJSONObject(i).optJSONArray("songs") ?: JSONArray()
+                        val projectObject = restoredProjects.getJSONObject(i)
+                        val coverPath = projectObject.optString("coverBackupPath")
+                        extracted[coverPath]?.let { projectObject.put("coverUri", Uri.fromFile(File(it)).toString()) }
+                        projectObject.remove("coverBackupPath")
+                        val songs = projectObject.optJSONArray("songs") ?: JSONArray()
                         for (j in 0 until songs.length()) {
                             val demos = songs.getJSONObject(j).optJSONArray("demos") ?: JSONArray()
                             val validDemos = JSONArray()
@@ -385,6 +413,15 @@ fun CREATZ() {
                     }
                 }
             }
+        }
+    }
+
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val albumIndex = opened
+        if (uri != null && albumIndex in projects.indices) {
+            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            projects = projects.toMutableList().also { list -> list[albumIndex] = list[albumIndex].copy(coverUri = uri.toString()) }
+            save()
         }
     }
 
@@ -485,9 +522,33 @@ fun CREATZ() {
                     1 -> if (opened in projects.indices) {
                         val p = projects[opened]
                         TextButton(onClick = { opened = -1 }) { Text("‹  All albums") }
-                        Text(p.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("${p.genre}  •  ${p.songs.size} tracks", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
-                        if (p.concept.isNotBlank()) Text(p.concept, color = muted, modifier = Modifier.padding(bottom = 18.dp))
+                        LaunchedEffect(opened) { moodboardText = projects.getOrNull(opened)?.moodboard.orEmpty() }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CoverArt(p.coverUri, Modifier.size(104.dp))
+                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text("${p.genre}  •  ${p.songs.size} tracks", color = muted, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                        OutlinedButton(onClick = { coverPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                            Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text(if (p.coverUri.isBlank()) "Add album artwork" else "Change album artwork")
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (p.concept.isNotBlank()) Text(p.concept, color = muted, modifier = Modifier.padding(top = 12.dp, bottom = 12.dp))
+                        Heading("Moodboard")
+                        OutlinedTextField(
+                            value = moodboardText,
+                            onValueChange = { moodboardText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Colors, visual references, atmosphere, artwork ideas…") },
+                            minLines = 3
+                        )
+                        OutlinedButton(onClick = {
+                            if (opened in projects.indices) {
+                                projects = projects.toMutableList().also { it[opened] = it[opened].copy(moodboard = moodboardText) }
+                                save()
+                            }
+                        }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) { Text("Save moodboard") }
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -834,22 +895,28 @@ private fun Placeholder(title: String, body: String) {
 }
 
 @Composable
+@Composable
+private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val bitmap = remember(uri) {
+        if (uri.isBlank()) null else runCatching {
+            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        }.getOrNull()
+    }
+    Box(modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        if (bitmap != null) Image(bitmap, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
 private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 14.dp)
             .background(card, RoundedCornerShape(18.dp)).clickable { onClick() }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(62.dp)
-                .background(
-                    listOf(Color(0xFF55384D), Color(0xFF34445B), Color(0xFF51443A), Color(0xFF3D4055))[index % 4],
-                    RoundedCornerShape(12.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(28.dp))
-        }
+        CoverArt(p.coverUri, Modifier.size(62.dp))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(p.name, fontWeight = FontWeight.SemiBold)
             val totalDemos = p.songs.sumOf { it.demos.size }
