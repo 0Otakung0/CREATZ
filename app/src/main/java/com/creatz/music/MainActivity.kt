@@ -1029,9 +1029,20 @@ private fun CREATZMainContent() {
                                         trackStatus = currentSong.status
                                     }
                                 }
-                                Text("SONG", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                Text(song.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                                Text("Unknown  ·  ${project.name}", color = muted, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CoverArt(project.coverUri, Modifier.size(104.dp))
+                                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                                        Text("NOW WORKING ON", color = accent, style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Text(song.name, style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                                        Text(project.name, color = muted, style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(top = 4.dp))
+                                    }
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     PlayerInfoTile(Modifier.weight(1f), "BPM", song.bpm.ifBlank { "—" })
                                     PlayerInfoTile(Modifier.weight(1f), "KEY", song.musicalKey.ifBlank { "—" })
@@ -1075,18 +1086,21 @@ private fun CREATZMainContent() {
                                                 editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
                                             }) { Icon(Icons.Default.MoreHoriz, "Edit demo", tint = muted) }
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            TextButton(onClick = { compareA = demo.uri }, modifier = Modifier.weight(1f)) {
-                                                Text(if (compareA == demo.uri) "✓ A" else "Set A")
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = { compareA = demo.uri }, modifier = Modifier.weight(1f)) {
+                                                Text(if (compareA == demo.uri) "✓ Set A" else "Set A")
                                             }
-                                            TextButton(onClick = { compareB = demo.uri }, modifier = Modifier.weight(1f)) {
-                                                Text(if (compareB == demo.uri) "✓ B" else "Set B")
+                                            OutlinedButton(onClick = { compareB = demo.uri }, modifier = Modifier.weight(1f)) {
+                                                Text(if (compareB == demo.uri) "✓ Set B" else "Set B")
                                             }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             TextButton(onClick = { startAnalysis(demo.uri) }, modifier = Modifier.weight(1f)) {
-                                                Icon(Icons.Default.GraphicEq, null); Text("Key/BPM")
+                                                Icon(Icons.Default.GraphicEq, null); Spacer(Modifier.width(5.dp)); Text("Key & BPM")
                                             }
                                             TextButton(onClick = { startMetadataEdit(demo.uri) }, modifier = Modifier.weight(1f)) {
-                                                Icon(Icons.Default.Edit, null); Text("Tags")
+                                                Icon(Icons.Default.Edit, null); Spacer(Modifier.width(5.dp)); Text("Edit tags")
                                             }
                                         }
                                         when (analysisStates[demo.uri]) {
@@ -1120,21 +1134,44 @@ private fun CREATZMainContent() {
                                     Icon(Icons.Default.ArrowBack, null); Spacer(Modifier.width(6.dp)); Text("All projects")
                                 }
                                 LaunchedEffect(opened) { moodboardText = projects.getOrNull(opened)?.moodboard.orEmpty() }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CoverArt(project.coverUri, Modifier.size(112.dp))
-                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                        Text(project.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                        Text("${project.kind}  •  ${project.genre}  •  ${project.songs.size} ${if (project.kind == "Single") "track" else "tracks"}",
-                                            color = muted, modifier = Modifier.padding(top = 6.dp))
-                                        Text("Stage · ${project.stage}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CoverArt(project.coverUri, Modifier.size(148.dp))
+                                        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                                            Text(project.kind.uppercase(), color = accent,
+                                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                                                letterSpacing = 1.sp)
+                                            Text(project.name, style = MaterialTheme.typography.headlineSmall,
+                                                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                                            Text(project.genre.ifBlank { "Genre not set" }, color = muted,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.padding(top = 5.dp))
+                                            Text("${project.songs.size} ${if (project.kind == "Single") "track" else "tracks"}",
+                                                color = muted, style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.padding(top = 3.dp))
+                                        }
                                     }
-                                    TextButton(onClick = {
-                                        editReleaseName = project.name; editReleaseGenre = project.genre
-                                        editReleaseDescription = project.concept; editReleaseCoverUri = project.coverUri
-                                        editReleaseStage = project.stage; showEditz = true
-                                    }) { Text("Editz", color = accent, fontWeight = FontWeight.Bold) }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Surface(color = Color(0xFF2A202A), shape = RoundedCornerShape(50)) {
+                                            Text("Stage · ${project.stage}", color = accent,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                        }
+                                        TextButton(onClick = {
+                                            editReleaseName = project.name; editReleaseGenre = project.genre
+                                            editReleaseDescription = project.concept; editReleaseCoverUri = project.coverUri
+                                            editReleaseStage = project.stage; showEditz = true
+                                        }) { Text("Edit project", color = accent, fontWeight = FontWeight.Bold) }
+                                    }
                                 }
-                                Spacer(Modifier.height(18.dp))
+                                Spacer(Modifier.height(24.dp))
                                 Heading(if (project.kind == "Single") "Single Track" else "Track List")
                                 if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
                                 project.songs.forEachIndexed { index, track ->
