@@ -2880,8 +2880,10 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier, animate: Boolea
             }
         } else null
     }
+    // Reuse ImageDecoder's drawable for both static and animated artwork. This avoids
+    // decoding the same image twice on large cover surfaces; BitmapFactory remains a fallback.
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, uri, animate, animatedDrawable) {
-        value = if (animate && Build.VERSION.SDK_INT >= 28 && animatedDrawable is AnimatedImageDrawable) null else {
+        value = if (animatedDrawable != null) null else {
             withContext(Dispatchers.IO) {
                 if (uri.isBlank()) null else runCatching {
                     val parsed = Uri.parse(uri)
@@ -2909,16 +2911,16 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier, animate: Boolea
         onDispose { drawable?.stop() }
     }
     Box(modifier.animateContentSize(tween(260)).background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (drawable != null) {
+        if (animatedDrawable != null) {
             AndroidView(
                 factory = { viewContext ->
                     ImageView(viewContext).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageDrawable(drawable)
+                        setImageDrawable(animatedDrawable)
                     }
                 },
                 update = { imageView ->
-                    if (imageView.drawable !== drawable) imageView.setImageDrawable(drawable)
+                    if (imageView.drawable !== animatedDrawable) imageView.setImageDrawable(animatedDrawable)
                 },
                 modifier = Modifier.fillMaxSize()
             )
