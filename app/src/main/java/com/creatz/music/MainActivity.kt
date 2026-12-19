@@ -84,6 +84,7 @@ private val bg = Color(0xFF101013)
 private val card = Color(0xFF1D1D23)
 private val muted = Color(0xFF9B9BA5)
 private val accent = Color(0xFFCE82A0)
+private const val DISCORD_INVITE_URL = "https://discord.gg/jPN7C5UQs"
 
 private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
 private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
@@ -291,6 +292,7 @@ private fun CREATZMainContent() {
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
     }
+    BackHandler(enabled = page == 5) { page = 4 }
     var showDialog by remember { mutableStateOf(false) }
     var projectKind by remember { mutableStateOf("Album") }
     var projectFilter by remember { mutableStateOf("All") }
@@ -1058,7 +1060,7 @@ private fun CREATZMainContent() {
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
-                            selected = page == targetPage,
+                            selected = page == targetPage || (targetPage == 4 && page == 5),
                             onClick = { page = targetPage; opened = -1; selectedTrack = -1 },
                             icon = { Icon(icon, label) },
                             label = { Text(label) },
@@ -1589,6 +1591,40 @@ private fun CREATZMainContent() {
                         if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         backupMessage?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp)) }
                         Spacer(Modifier.height(12.dp))
+                        Heading("Community")
+                        OutlinedButton(
+                            onClick = { page = 5 },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.NewReleases, null, tint = accent)
+                            Spacer(Modifier.width(10.dp))
+                            Text("What's New", modifier = Modifier.weight(1f))
+                            Icon(Icons.Default.ChevronRight, null, tint = muted)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_INVITE_URL)))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                Modifier.size(34.dp).background(Color(0xFF5865F2), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Forum, contentDescription = "Discord community", tint = Color.White)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                                Text("Join our Discord")
+                                Text("Chat with the CREATZ community", color = muted,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            Icon(Icons.Default.OpenInNew, null, tint = muted)
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Heading("About")
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).padding(16.dp)) {
                             Text("CREATZ", fontWeight = FontWeight.Bold, color = accent)
@@ -1596,6 +1632,49 @@ private fun CREATZMainContent() {
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                             Text("Offline-first • Local library", color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    5 -> {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { page = 4 }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Back to Settings")
+                            }
+                            Text("What's New", style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold)
+                        }
+                        Text("CREATZ 0.1 • Preview updates", color = accent,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(bottom = 18.dp))
+                        Heading("Studio & library")
+                        Placeholder("Project information",
+                            "Long-press a project in the Library to view its details, tracklist, stages and demo count.")
+                        Placeholder("Safer project deletion",
+                            "Review project information first, then confirm before deleting. Original audio files are kept.")
+                        Placeholder("Artwork controls",
+                            "Add artwork when creating an Album or Single, replace it later, or remove it. Artwork is stored inside CREATZ.")
+                        Heading("Listening experience")
+                        Placeholder("Full-screen lyrics",
+                            "Open lyrics in a dedicated reading view, with playback-follow support.")
+                        Placeholder("Player refinements",
+                            "Updated mini-player and full player layouts, animated play controls and smoother screen transitions.")
+                        Heading("Coming next")
+                        Placeholder("Animated artwork",
+                            "Animated album artwork is still being developed and tested. Static artwork remains the supported option for now.")
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                runCatching {
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DISCORD_INVITE_URL)))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Forum, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Join the CREATZ Discord")
                         }
                     }
                 }
