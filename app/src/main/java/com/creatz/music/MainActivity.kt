@@ -996,9 +996,21 @@ private fun CREATZMainContent() {
                     val displayName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         .orEmpty()
-                    val content = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: throw IllegalStateException("Could not read this lyrics file.")
-                    if (content.length > 1_048_576) throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                    val content = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count > 0) {
+                                if (bytes.size() + count > 1_048_576) {
+                                    throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                                }
+                                bytes.write(buffer, 0, count)
+                            }
+                        }
+                        String(bytes.toByteArray(), Charsets.UTF_8)
+                    } ?: throw IllegalStateException("Could not read this lyrics file.")
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
                         extension == "lrc" || Regex("(?m)^\\s*\\[\\d{1,2}:\\d{2}").containsMatchIn(content) -> "LRC"
