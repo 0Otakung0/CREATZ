@@ -6,8 +6,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import com.creatz.music.analysis.TrackAnalyzer
+import com.creatz.music.analysis.StreamingResampler
 import java.nio.ByteOrder
-import kotlin.math.max
 
 data class AudioAnalysisResult(
     val key: String, val mode: String, val bpm: Int,
