@@ -143,6 +143,15 @@ internal fun backupArtworkExtension(displayName: String?, mimeType: String?): St
 
 internal fun parseProjects(json: String): List<Project> = runCatching {
     val arr = JSONArray(json)
+    val projectIds = mutableSetOf<String>()
+    val songIds = mutableSetOf<String>()
+    val demoIds = mutableSetOf<String>()
+    fun stableUniqueId(raw: String, used: MutableSet<String>): String {
+        val candidate = raw.trim()
+        if (candidate.isNotEmpty() && used.add(candidate)) return candidate
+        return UUID.randomUUID().toString().also { used.add(it) }
+    }
+
     (0 until arr.length()).map { i ->
         val p = arr.getJSONObject(i)
         val songs = p.optJSONArray("songs") ?: JSONArray()
@@ -160,12 +169,14 @@ internal fun parseProjects(json: String): List<Project> = runCatching {
                             note = d.optString("note"),
                             createdAt = d.optLong("createdAt", 0L),
                             favorite = d.optBoolean("favorite", false),
-                            id = d.optString("id").ifBlank { UUID.randomUUID().toString() }
+                            id = stableUniqueId(d.optString("id"), demoIds)
                         )
                     }.filter { it.uri.isNotBlank() }
                 } else {
                     val legacy = s.optString("audio")
-                    if (legacy.isNotBlank()) listOf(DemoVersion("Original demo", legacy)) else emptyList()
+                    if (legacy.isNotBlank()) listOf(
+                        DemoVersion("Original demo", legacy, id = stableUniqueId("", demoIds))
+                    ) else emptyList()
                 }
                 Song(
                     name = s.optString("name"), demos = demos,
@@ -175,7 +186,7 @@ internal fun parseProjects(json: String): List<Project> = runCatching {
                     lyricsFileName = s.optString("lyricsFileName"),
                     productionNotes = s.optString("productionNotes"),
                     status = s.optString("status", "Idea"),
-                    id = s.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    id = stableUniqueId(s.optString("id"), songIds)
                 )
             }
         ).copy(
@@ -183,7 +194,7 @@ internal fun parseProjects(json: String): List<Project> = runCatching {
             moodboard = p.optString("moodboard"),
             kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
             stage = p.optString("stage", "Concept").ifBlank { "Concept" },
-            id = p.optString("id").ifBlank { UUID.randomUUID().toString() }
+            id = stableUniqueId(p.optString("id"), projectIds)
         )
     }
 }.getOrThrow()
