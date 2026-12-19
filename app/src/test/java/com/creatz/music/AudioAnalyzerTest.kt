@@ -67,8 +67,10 @@ class AudioAnalyzerTest {
         var beat = 0
         while (beat * interval < samples.size) {
             val start = (beat * interval).toInt()
-            for (i in 0 until minOf(sampleRate / 12, samples.size - start)) {
-                samples[start + i] = (0.9 * kotlin.math.exp(-i / (sampleRate * 0.012))).toFloat()
+            // Keep each synthetic attack longer than the 256-sample RMS hop,
+            // so the test measures tempo estimation rather than missed tiny clicks.
+            for (i in 0 until minOf(sampleRate / 10, samples.size - start)) {
+                samples[start + i] = (0.9 * kotlin.math.exp(-i / (sampleRate * 0.025))).toFloat()
             }
             beat++
         }
