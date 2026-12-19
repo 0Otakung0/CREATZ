@@ -258,6 +258,20 @@ private fun CREATZMainContent() {
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
     var page by remember { mutableIntStateOf(0) }
+    val appVersion = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
+            .getOrDefault("0.1")
+    }
+    var showWhatsNew by remember { mutableStateOf(false) }
+    LaunchedEffect(appVersion) {
+        if (prefs.getString("whats_new_seen_version", "") != appVersion) {
+            showWhatsNew = true
+        }
+    }
+    fun dismissWhatsNew() {
+        prefs.edit().putString("whats_new_seen_version", appVersion).apply()
+        showWhatsNew = false
+    }
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
     var opened by remember { mutableIntStateOf(-1) }
@@ -1398,10 +1412,22 @@ private fun CREATZMainContent() {
                         if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         backupMessage?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp)) }
                         Spacer(Modifier.height(12.dp))
+                        Heading("What's New")
+                        OutlinedButton(
+                            onClick = { showWhatsNew = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("View what's new")
+                            Spacer(Modifier.weight(1f))
+                            Text("v$appVersion", color = muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Heading("About")
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).padding(16.dp)) {
                             Text("CREATZ", fontWeight = FontWeight.Bold, color = accent)
-                            Text("Music Idea Studio • 0.1-demo", color = muted,
+                            Text("Music Idea Studio • v$appVersion", color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                             Text("Offline-first • Local library", color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
@@ -1409,6 +1435,37 @@ private fun CREATZMainContent() {
                     }
                 }
             }
+        }
+        if (showWhatsNew) {
+            AlertDialog(
+                onDismissRequest = { dismissWhatsNew() },
+                icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = accent) },
+                title = { Text("What's New in CREATZ") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text("Version $appVersion", color = accent, style = MaterialTheme.typography.labelLarge)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Album artwork", fontWeight = FontWeight.SemiBold)
+                            Text("Choose or replace an album cover from your device's photo library, preview it, or remove it.", color = muted)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Track organization", fontWeight = FontWeight.SemiBold)
+                            Text("Move tracks up or down to change their order, or move a track to another album.", color = muted)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("More reliable artwork handling", fontWeight = FontWeight.SemiBold)
+                            Text("Selected cover images are copied into CREATZ's private storage so the app can keep using them.", color = muted)
+                        }
+                        Text("We're continuing to improve the studio experience. Thanks for creating with CREATZ.", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { dismissWhatsNew() }) { Text("Got it", color = accent) }
+                }
+            )
         }
         if (showEditz && opened in projects.indices) {
             val release = projects[opened]
