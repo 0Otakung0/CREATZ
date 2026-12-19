@@ -75,7 +75,8 @@ data class Project(
     val concept: String,
     val songs: List<Song> = emptyList(),
     val coverUri: String = "",
-    val moodboard: String = ""
+    val moodboard: String = "",
+    val kind: String = "Album"
 )
 
 private fun parseProjects(json: String): List<Project> = runCatching {
@@ -113,7 +114,8 @@ private fun parseProjects(json: String): List<Project> = runCatching {
             }
         ).copy(
             coverUri = p.optString("coverUri"),
-            moodboard = p.optString("moodboard")
+            moodboard = p.optString("moodboard"),
+            kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" }
         )
     }
 }.getOrDefault(emptyList())
@@ -145,7 +147,7 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
             .put("concept", p.concept).put("songs", songs)
             .put("coverUri", if (backupPaths == null) p.coverUri else (coverPath ?: ""))
             .put("coverBackupPath", coverPath ?: "")
-            .put("moodboard", p.moodboard))
+            .put("moodboard", p.moodboard).put("kind", p.kind))
     }
     return arr.toString()
 }
@@ -175,6 +177,9 @@ fun CREATZ() {
     var opened by remember { mutableIntStateOf(-1) }
     var selectedTrack by remember { mutableIntStateOf(-1) }
     var showDialog by remember { mutableStateOf(false) }
+    var projectKind by remember { mutableStateOf("Album") }
+    var projectFilter by remember { mutableStateOf("All") }
+    var singleTrackName by remember { mutableStateOf("") }
     var albumName by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf("Alternative R&B") }
     var concept by remember { mutableStateOf("") }
@@ -480,7 +485,7 @@ fun CREATZ() {
                         compareB = null
                         stopPlayback()
                         backupBusy = false
-                        backupMessage = "Restore complete. ${projects.size} album(s) recovered."
+                        backupMessage = "Restore complete. ${projects.size} release(s) recovered."
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
@@ -579,7 +584,7 @@ fun CREATZ() {
             containerColor = bg,
             bottomBar = {
                 NavigationBar(containerColor = card) {
-                    listOf("Home", "Albums", "Demos", "Library", "Settings").forEachIndexed { i, label ->
+                    listOf("Home", "CREATZ", "Demos", "Library", "Settings").forEachIndexed { i, label ->
                         val icon = when (i) {
                             0 -> Icons.Default.Home
                             1 -> Icons.Default.Album
@@ -604,9 +609,9 @@ fun CREATZ() {
             floatingActionButton = {
                 if (page == 0 || page == 1) {
                     FloatingActionButton(
-                        onClick = { showDialog = true },
+                        onClick = { projectKind = "Album"; showDialog = true },
                         containerColor = accent
-                    ) { Icon(Icons.Default.Add, "New album") }
+                    ) { Icon(Icons.Default.Add, "Create release") }
                 }
             }
         ) { pad ->
@@ -630,7 +635,7 @@ fun CREATZ() {
                         Text("Your creative space", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Keep every idea moving.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 26.dp))
                         Heading("Recently worked on")
-                        if (projects.isEmpty()) Placeholder("Your first album starts here", "Create an album to collect concepts, tracks and demos.")
+                        if (projects.isEmpty()) Placeholder("Your first release starts here", "Create an album or a single to collect tracks and demos.")
                         projects.take(4).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; page = 1 } }
                         Spacer(Modifier.height(18.dp))
                         Heading("Quick capture")
@@ -638,13 +643,13 @@ fun CREATZ() {
                     }
                     1 -> if (opened in projects.indices) {
                         val p = projects[opened]
-                        TextButton(onClick = { opened = -1 }) { Text("‹  All albums") }
+                        TextButton(onClick = { opened = -1 }) { Text("‹  All CREATZ") }
                         LaunchedEffect(opened) { moodboardText = projects.getOrNull(opened)?.moodboard.orEmpty() }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CoverArt(p.coverUri, Modifier.size(104.dp))
                             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                 Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                Text("${p.genre}  •  ${p.songs.size} tracks", color = muted, modifier = Modifier.padding(top = 6.dp))
+                                Text("${p.kind}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}", color = muted, modifier = Modifier.padding(top = 6.dp))
                             }
                         }
                         OutlinedButton(onClick = { coverPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -728,11 +733,11 @@ fun CREATZ() {
                                 }
                             }
                         }
-                        OutlinedTextField(
+                        if (p.kind != "Single") OutlinedTextField(
                             songName, { songName = it }, modifier = Modifier.fillMaxWidth(),
                             label = { Text("New track title") }, singleLine = true
                         )
-                        Button(
+                        if (p.kind != "Single") Button(
                             onClick = {
                                 if (songName.isNotBlank()) {
                                     projects = projects.toMutableList().also {
@@ -749,8 +754,17 @@ fun CREATZ() {
                             Text("Add track")
                         }
                     } else {
-                        Text("Albums", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Your projects, one place.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                        Text("CREATZ", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("Albums and singles, all your releases in one place.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("All", "Albums", "Singles").forEach { filter ->
+                                FilterChip(
+                                    selected = projectFilter == filter,
+                                    onClick = { projectFilter = filter },
+                                    label = { Text(filter) }
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -762,15 +776,17 @@ fun CREATZ() {
                         )
                         val query = searchQuery.trim()
                         val filteredProjects = projects.withIndex().filter { (_, project) ->
-                            query.isBlank() ||
+                            (projectFilter == "All" || (projectFilter == "Albums" && project.kind == "Album") || (projectFilter == "Singles" && project.kind == "Single")) &&
+                            (query.isBlank() ||
                                 listOf(project.name, project.genre, project.concept).any { it.contains(query, ignoreCase = true) } ||
                                 project.songs.any { song ->
                                     listOf(song.name, song.genre, song.status, song.musicalKey, song.lyrics, song.productionNotes)
                                         .any { it.contains(query, ignoreCase = true) }
                                 }
+                            )
                         }
-                        if (projects.isEmpty()) Placeholder("No albums yet", "Tap + to create your first album.")
-                        else if (filteredProjects.isEmpty()) Placeholder("No matching albums", "Try a different album title, track name or concept.")
+                        if (projects.isEmpty()) Placeholder("Nothing in CREATZ yet", "Tap + to create your first album or single.")
+                        else if (filteredProjects.isEmpty()) Placeholder("No matching releases", "Try another title, track name or concept.")
                         filteredProjects.forEach { (i, p) -> ProjectRow(p, i) { opened = i } }
                     }
                     2 -> {
@@ -1260,20 +1276,43 @@ fun CREATZ() {
         if (showDialog) {
             AlertDialog(
                 onDismissRequest = { showDialog = false },
-                title = { Text("New album") },
+                title = { Text("Create in CREATZ") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(albumName, { albumName = it }, label = { Text("Album title") }, singleLine = true)
+                        Text("Choose release type")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Album", "Single").forEach { type ->
+                                FilterChip(
+                                    selected = projectKind == type,
+                                    onClick = { projectKind = type },
+                                    label = { Text(type) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(albumName, { albumName = it }, label = { Text(if (projectKind == "Single") "Single release title" else "Album title") }, singleLine = true)
+                        if (projectKind == "Single") {
+                            OutlinedTextField(singleTrackName, { singleTrackName = it }, label = { Text("Track title") }, singleLine = true)
+                            Text("A single starts with one track. You can add demo versions to it.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        }
                         OutlinedTextField(genre, { genre = it }, label = { Text("Genre") }, singleLine = true)
-                        OutlinedTextField(concept, { concept = it }, label = { Text("Album concept") }, minLines = 2)
+                        OutlinedTextField(concept, { concept = it }, label = { Text(if (projectKind == "Single") "Release notes (optional)" else "Album concept") }, minLines = 2)
                     }
                 },
                 confirmButton = {
                     TextButton(onClick = {
                         if (albumName.isNotBlank()) {
-                            projects = projects + Project(albumName.trim(), genre.trim(), concept.trim())
+                            val title = albumName.trim()
+                            val created = if (projectKind == "Single") {
+                                Project(title, genre.trim(), concept.trim(),
+                                    songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
+                                    kind = "Single")
+                            } else {
+                                Project(title, genre.trim(), concept.trim(), kind = "Album")
+                            }
+                            projects = projects + created
                             save()
                             albumName = ""
+                            singleTrackName = ""
                             concept = ""
                             showDialog = false
                             page = 1
