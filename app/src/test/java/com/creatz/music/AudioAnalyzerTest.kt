@@ -158,3 +158,64 @@ class BackupArtworkExtensionTest {
         assertEquals("img", backupArtworkExtension("cover", null))
     }
 }
+
+class ProjectIdentityMigrationTest {
+    @Test
+    fun legacyProjectSongAndDemoReceiveStableIds() {
+        val legacyJson = """[{
+            "name":"Album","genre":"R&B","concept":"Night drive",
+            "songs":[{
+                "name":"Track 1",
+                "demos":[{"name":"First demo","uri":"content://audio/1"}]
+            }]
+        }]"""
+
+        val parsed = parseProjects(legacyJson)
+        assertEquals(1, parsed.size)
+        val project = parsed.single()
+        val song = project.songs.single()
+        val demo = song.demos.single()
+
+        assertTrue(project.id.isNotBlank())
+        assertTrue(song.id.isNotBlank())
+        assertTrue(demo.id.isNotBlank())
+
+        val restored = parseProjects(serializeProjects(parsed))
+        assertEquals(project.id, restored.single().id)
+        assertEquals(song.id, restored.single().songs.single().id)
+        assertEquals(demo.id, restored.single().songs.single().demos.single().id)
+    }
+
+    @Test
+    fun duplicateNamesStillReceiveDistinctIds() {
+        val json = """[
+            {"name":"Same","genre":"","concept":"","songs":[{"name":"Verse"}]},
+            {"name":"Same","genre":"","concept":"","songs":[{"name":"Verse"}]}
+        ]"""
+
+        val projects = parseProjects(json)
+        assertEquals(2, projects.map { it.id }.distinct().size)
+        assertEquals(2, projects.flatMap { it.songs }.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun existingIdsArePreservedWhenParsingAndSerializing() {
+        val json = """[{
+            "id":"project-1","name":"Album","genre":"","concept":"",
+            "songs":[{
+                "id":"song-1","name":"Track",
+                "demos":[{"id":"demo-1","name":"Demo","uri":"content://audio/1"}]
+            }]
+        }]"""
+
+        val project = parseProjects(json).single()
+        assertEquals("project-1", project.id)
+        assertEquals("song-1", project.songs.single().id)
+        assertEquals("demo-1", project.songs.single().demos.single().id)
+        val roundTrip = parseProjects(serializeProjects(listOf(project))).single()
+        assertEquals("project-1", roundTrip.id)
+        assertEquals("song-1", roundTrip.songs.single().id)
+        assertEquals("demo-1", roundTrip.songs.single().demos.single().id)
+    }
+}
+
