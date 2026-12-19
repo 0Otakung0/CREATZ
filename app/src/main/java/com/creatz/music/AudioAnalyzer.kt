@@ -78,6 +78,9 @@ object AudioAnalyzer {
                 var outputDone = false
                 var sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                var sourceFrameIndex = 0L
+                var nextTargetPosition = 0.0
+                var previousMono = 0f
                 while (!outputDone) {
                     if (!inputDone) {
                         val inputIndex = codec.dequeueInputBuffer(10000)
@@ -106,20 +109,27 @@ object AudioAnalyzer {
                                 output.position(info.offset)
                                 output.limit(info.offset + info.size)
                                 val buffer = output.slice().order(ByteOrder.LITTLE_ENDIAN)
-                                val count = info.size / 2
-                                val mono = FloatArray(count / max(1, channels))
+                                val safeChannels = max(1, channels)
+                                val frameCount = info.size / (2 * safeChannels)
+                                val estimatedOutput = (frameCount.toDouble() * TARGET_RATE / sourceRate.coerceAtLeast(1)).toInt() + 2
+                                val resampled = FloatArray(estimatedOutput.coerceAtLeast(1))
                                 var write = 0
-                                var frame = 0
-                                while (buffer.remaining() >= 2 * channels) {
+                                repeat(frameCount) {
                                     var sum = 0f
-                                    repeat(channels) { sum += buffer.short.toFloat() / 32768f }
-                                    if (frame % max(1, sourceRate / TARGET_RATE) == 0) {
-                                        mono[write++] = sum / channels
+                                    repeat(safeChannels) { sum += buffer.short.toFloat() / 32768f }
+                                    val currentMono = sum / safeChannels
+                                    while (nextTargetPosition <= sourceFrameIndex.toDouble() && write < resampled.size) {
+                                        val fraction = if (sourceFrameIndex == 0L) 0.0 else
+                                            (nextTargetPosition - (sourceFrameIndex - 1).toDouble()).coerceIn(0.0, 1.0)
+                                        val interpolated = previousMono + (currentMono - previousMono) * fraction.toFloat()
+                                        resampled[write++] = interpolated
+                                        nextTargetPosition += sourceRate.toDouble() / TARGET_RATE
                                     }
-                                    frame++
+                                    previousMono = currentMono
+                                    sourceFrameIndex++
                                 }
                                 if (write > 0) {
-                                    val trimmed = mono.copyOf(write)
+                                    val trimmed = resampled.copyOf(write)
                                     chunks.add(trimmed)
                                     total += trimmed.size
                                     require(total <= TARGET_RATE * 60 * 12) { "Audio is longer than the 12-minute analysis limit." }
