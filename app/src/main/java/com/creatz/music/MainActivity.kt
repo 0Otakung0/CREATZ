@@ -173,7 +173,7 @@ private fun parseProjects(json: String): List<Project> = runCatching {
             stage = p.optString("stage", "Concept").ifBlank { "Concept" }
         )
     }
-}.getOrDefault(emptyList())
+} .getOrThrow()
 
 private fun serializeProjects(source: List<Project>, backupPaths: Map<String, String>? = null): String {
     val arr = JSONArray()
@@ -288,7 +288,16 @@ private fun CREATZMainContent() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
-    fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
+    var projectDataCorrupt by remember { mutableStateOf(false) }
+    fun readProjects(): List<Project> {
+        val raw = prefs.getString("projects", "[]") ?: "[]"
+        return runCatching { parseProjects(raw) }.getOrElse {
+            projectDataCorrupt = true
+            // Preserve the original bytes before showing an empty recovery view.
+            prefs.edit().putString("projects_corrupt_backup", raw).apply()
+            emptyList()
+        }
+    }
 
     var projects by remember { mutableStateOf(readProjects()) }
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
@@ -488,6 +497,8 @@ private fun CREATZMainContent() {
     }
 
     fun save() {
+        // Never replace unreadable project data with an empty list.
+        if (projectDataCorrupt) return
         prefs.edit().putString("projects", serializeProjects(projects)).apply()
     }
 
@@ -831,6 +842,8 @@ private fun CREATZMainContent() {
                         throw IllegalStateException("Could not save restored projects.")
                     }
                     mainHandler.post {
+                        projectDataCorrupt = false
+                        prefs.edit().remove("projects_corrupt_backup").apply()
                         projects = parsedProjects
                         opened = -1
                         page = 0
@@ -1218,6 +1231,22 @@ private fun CREATZMainContent() {
                     .animateContentSize(tween(260))
                     .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
+                if (projectDataCorrupt) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        color = Color(0xFF4A321B),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Project data needs recovery", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(
+                                "CREATZ found unreadable project data and preserved the original data. Editing and saving are paused to prevent overwriting it. Restore a backup from Settings to recover your work.",
+                                color = Color(0xFFFFE0B2),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
