@@ -148,7 +148,9 @@ internal fun ensureStableProjectIds(json: String): String {
     val demoIds = mutableSetOf<String>()
 
     fun ensureId(item: JSONObject, used: MutableSet<String>) {
-        val current = item.optString("id").trim()
+        // JSONObject.optString() can turn JSON null into the literal "null".
+        // Treat absent/null IDs as missing so they receive a generated stable ID.
+        val current = if (item.isNull("id")) "" else item.optString("id").trim()
         if (current.isNotEmpty() && used.add(current)) return
         val generated = UUID.randomUUID().toString()
         item.put("id", generated)
