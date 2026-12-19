@@ -24,7 +24,7 @@ object LyricsParser {
     }
 
     private fun parseLrc(content: String): List<LyricLine> {
-        val timestamp = Regex("""\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?]""")
+        val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
         return content.lineSequence().flatMap { rawLine ->
             val matches = timestamp.findAll(rawLine).toList()
             if (matches.isEmpty()) {
@@ -101,7 +101,7 @@ object LyricsParser {
     private fun parseTtmlTime(value: String?): Long? {
         if (value.isNullOrBlank()) return null
         val input = value.trim()
-        val clock = Regex("""(?:(\\d+):)?(\\d{1,2}):(\\d{2})(?:\\.(\\d+))?""").matchEntire(input)
+        val clock = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d+))?""").matchEntire(input)
         if (clock != null) {
             val hours = clock.groupValues[1].toLongOrNull() ?: 0L
             val minutes = clock.groupValues[2].toLongOrNull() ?: 0L
@@ -115,7 +115,7 @@ object LyricsParser {
             }
             return ((hours * 60L + minutes) * 60L + seconds) * 1000L + fractionMs
         }
-        val offset = Regex("""(\\d+(?:\\.\\d+)?)(ms|s)""", RegexOption.IGNORE_CASE).matchEntire(input)
+        val offset = Regex("""(\d+(?:\.\d+)?)(ms|s)""", RegexOption.IGNORE_CASE).matchEntire(input)
             ?: return null
         val amount = offset.groupValues[1].toDoubleOrNull() ?: return null
         return (if (offset.groupValues[2].equals("ms", true)) amount else amount * 1000.0)
