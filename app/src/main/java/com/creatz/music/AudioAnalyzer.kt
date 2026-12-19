@@ -361,7 +361,7 @@ object AudioAnalyzer {
     }
 
     /** In-place iterative radix-2 Cooley-Tukey FFT. */
-    private fun fftInPlace(real: DoubleArray, imaginary: DoubleArray) {
+    internal fun fftInPlace(real: DoubleArray, imaginary: DoubleArray) {
         val n = real.size
         var j = 0
         for (i in 1 until n) {
