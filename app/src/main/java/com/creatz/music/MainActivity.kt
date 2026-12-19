@@ -662,9 +662,19 @@ private fun CREATZMainContent() {
                                     when (entry.name) {
                                         "backup.json" -> {
                                             if (metadataText != null) throw IllegalArgumentException("Backup contains duplicate metadata.")
-                                            val bytes = zip.readBytes()
-                                            if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
-                                            metadataText = String(bytes, Charsets.UTF_8)
+                                            val metadataBytes = ByteArrayOutputStream()
+                                            val metadataBuffer = ByteArray(8 * 1024)
+                                            while (true) {
+                                                val count = zip.read(metadataBuffer)
+                                                if (count < 0) break
+                                                if (count > 0) {
+                                                    if (metadataBytes.size() + count > 20 * 1024 * 1024) {
+                                                        throw IllegalArgumentException("Backup metadata is too large.")
+                                                    }
+                                                    metadataBytes.write(metadataBuffer, 0, count)
+                                                }
+                                            }
+                                            metadataText = String(metadataBytes.toByteArray(), Charsets.UTF_8)
                                         }
                                         else -> {
                                             val isAudio = entry.name.startsWith("audio/")
@@ -734,6 +744,10 @@ private fun CREATZMainContent() {
                     val missingAudio = expectedAudioPaths.filter { !stagedEntries.containsKey(it) }
                     if (missingAudio.isNotEmpty()) {
                         throw IllegalArgumentException("${missingAudio.size} audio file(s) referenced by this backup are missing. Your current projects were not changed.")
+                    }
+                    val missingImages = expectedImagePaths.filter { !stagedEntries.containsKey(it) }
+                    if (missingImages.isNotEmpty()) {
+                        throw IllegalArgumentException("${missingImages.size} cover image(s) referenced by this backup are missing. Your current projects were not changed.")
                     }
 
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
