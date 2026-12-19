@@ -173,7 +173,7 @@ private fun parseProjects(json: String): List<Project> = runCatching {
             stage = p.optString("stage", "Concept").ifBlank { "Concept" }
         )
     }
-} .getOrThrow()
+}.getOrThrow()
 
 private fun serializeProjects(source: List<Project>, backupPaths: Map<String, String>? = null): String {
     val arr = JSONArray()
