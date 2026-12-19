@@ -2,10 +2,13 @@ name: Android Build
 
 concurrency:
   group: android-build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a build just because another small commit was pushed.
+  cancel-in-progress: false
 
 on:
   push:
+    branches: [main, "work/**"]
+  pull_request:
     branches: [main, "work/**"]
   workflow_dispatch:
 
@@ -26,6 +29,8 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Run unit tests
+        run: gradle --stacktrace :app:testDebugUnitTest
       - name: Compile Kotlin sources
         run: gradle --stacktrace :app:compileDebugKotlin
       - name: Configure app signing (stable or preview)
