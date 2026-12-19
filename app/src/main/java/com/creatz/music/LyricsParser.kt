@@ -12,16 +12,21 @@ data class LyricLine(
 object LyricsParser {
     fun parse(content: String, format: String): List<LyricLine> {
         if (content.isBlank()) return emptyList()
-        return when (format.uppercase()) {
-            "LRC" -> parseLrc(content)
-            "TTML", "TTLM" -> parseTtml(content)
-            else -> content.lineSequence()
-                .map { it.trimEnd() }
-                .filter { it.isNotBlank() }
-                .map { LyricLine(null, it) }
-                .toList()
-        }
+        return runCatching {
+            when (format.uppercase()) {
+                "LRC" -> parseLrc(content)
+                "TTML", "TTLM" -> parseTtml(content)
+                else -> parsePlainText(content)
+            }
+        }.getOrElse { parsePlainText(content) }
     }
+
+    private fun parsePlainText(content: String): List<LyricLine> =
+        content.lineSequence()
+            .map { it.trimEnd() }
+            .filter { it.isNotBlank() }
+            .map { LyricLine(null, it) }
+            .toList()
 
     private fun parseLrc(content: String): List<LyricLine> {
         val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
