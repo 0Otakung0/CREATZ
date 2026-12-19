@@ -226,17 +226,33 @@ object AudioAnalyzer {
             correlations[lag] = if (denominator > 1e-12) cross / denominator else 0.0
         }
 
-        var bestLag = minLag
-        var best = Double.NEGATIVE_INFINITY
+        var strongestLag = minLag
+        var strongestPeak = Double.NEGATIVE_INFINITY
         for (lag in minLag..maxLag) {
-            if (correlations[lag] > best) {
-                best = correlations[lag]
-                bestLag = lag
+            if (correlations[lag] > strongestPeak) {
+                strongestPeak = correlations[lag]
+                strongestLag = lag
             }
         }
-        if (best <= 0.0) return 0 to 0
+        if (strongestPeak <= 0.0) return 0 to 0
 
-        // Parabolic interpolation around the peak gives finer tempo resolution than integer-hop lags.
+        // A periodic onset train also correlates at multiples of its true beat interval.
+        // Prefer a shorter, independently supported local peak when it remains close to
+        // the strongest peak; this avoids interpreting every second/third beat as the tempo.
+        var bestLag = strongestLag
+        val minimumSupportedPeak = strongestPeak * 0.70
+        for (lag in minLag until strongestLag) {
+            val value = correlations[lag]
+            val isLocalPeak = value >= correlations.getOrElse(lag - 1) { Double.NEGATIVE_INFINITY } &&
+                value >= correlations.getOrElse(lag + 1) { Double.NEGATIVE_INFINITY }
+            if (isLocalPeak && value >= minimumSupportedPeak) {
+                bestLag = lag
+                break
+            }
+        }
+        val best = correlations[bestLag]
+
+        // Parabolic interpolation around the selected peak gives finer tempo resolution than integer-hop lags.
         val left = correlations.getOrElse(bestLag - 1) { correlations[bestLag] }
         val center = correlations[bestLag]
         val right = correlations.getOrElse(bestLag + 1) { correlations[bestLag] }
