@@ -4,7 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
-import kotlin.math.sin\nimport kotlin.math.pow
+import kotlin.math.pow
+import kotlin.math.sin
 
 class AudioAnalyzerTest {
     @Test
@@ -13,9 +14,7 @@ class AudioAnalyzerTest {
         val expectedBin = 37
         val real = DoubleArray(size) { index -> sin(2.0 * PI * expectedBin * index / size) }
         val imaginary = DoubleArray(size)
-
         AudioAnalyzer.fftInPlace(real, imaginary)
-
         var peakBin = 1
         var peakEnergy = 0.0
         for (bin in 1 until size / 2) {
@@ -25,7 +24,7 @@ class AudioAnalyzerTest {
                 peakBin = bin
             }
         }
-        assertEquals(expectedBin, peakBin)
+        assertEquals(expectedBin.toLong(), peakBin.toLong())
         assertEquals(size.toDouble() * size / 4.0, peakEnergy, 0.001)
     }
 
@@ -35,9 +34,7 @@ class AudioAnalyzerTest {
         val real = DoubleArray(size)
         val imaginary = DoubleArray(size)
         real[0] = 1.0
-
         AudioAnalyzer.fftInPlace(real, imaginary)
-
         for (bin in real.indices) {
             val magnitude = real[bin] * real[bin] + imaginary[bin] * imaginary[bin]
             assertEquals("Unexpected magnitude at bin $bin", 1.0, magnitude, 1e-9)
@@ -47,30 +44,28 @@ class AudioAnalyzerTest {
     @Test
     fun bpmDetectorDoesNotDoubleGenuineSlowTempo() {
         val expectedBpm = 70
-        val samples = clickTrack(expectedBpm, seconds = 24)
-        val detected = AudioAnalyzer.detectBpm(samples).first
+        val detected = AudioAnalyzer.detectBpm(clickTrack(expectedBpm, 24)).first
         assertTrue("Expected about $expectedBpm BPM but detected $detected", kotlin.math.abs(expectedBpm - detected) <= 2)
     }
 
     @Test
     fun bpmDetectorDoesNotHalveGenuineFastTempo() {
         val expectedBpm = 180
-        val samples = clickTrack(expectedBpm, seconds = 16)
-        val detected = AudioAnalyzer.detectBpm(samples).first
+        val detected = AudioAnalyzer.detectBpm(clickTrack(expectedBpm, 16)).first
         assertTrue("Expected about $expectedBpm BPM but detected $detected", kotlin.math.abs(expectedBpm - detected) <= 3)
     }
 
     @Test
     fun keyDetectorRecognizesMajorProgressionWithPositiveTuningOffset() {
-        val result = AudioAnalyzer.detectKey(chordProgression(minor = false, tuningCents = 30))
-        assertEquals("Expected C major root", 0, result.first)
+        val result = AudioAnalyzer.detectKey(chordProgression(minor = false, tuningCents = 30.0))
+        assertEquals(0L, result.first.toLong())
         assertTrue("Expected major mode but detected minor", result.second)
     }
 
     @Test
     fun keyDetectorRecognizesMinorProgressionWithNegativeTuningOffset() {
-        val result = AudioAnalyzer.detectKey(chordProgression(minor = true, tuningCents = -30))
-        assertEquals("Expected A minor root", 9, result.first)
+        val result = AudioAnalyzer.detectKey(chordProgression(minor = true, tuningCents = -30.0))
+        assertEquals(9L, result.first.toLong())
         assertTrue("Expected minor mode but detected major", !result.second)
     }
 
@@ -92,7 +87,7 @@ class AudioAnalyzerTest {
                 val midi = 48 + semitone
                 val fundamental = 440.0 * 2.0.pow((midi - 69) / 12.0) * tuningRatio
                 for (harmonic in 1..4) {
-                    value += sin(2.0 * PI * fundamental * harmonic * time) / (harmonic * harmonic)
+                    value += sin(2.0 * PI * fundamental * harmonic.toDouble() * time) / (harmonic * harmonic)
                 }
             }
             samples[sample] = (value * 0.12).toFloat()
@@ -107,8 +102,6 @@ class AudioAnalyzerTest {
         var beat = 0
         while (beat * interval < samples.size) {
             val start = (beat * interval).toInt()
-            // Keep each synthetic attack longer than the 256-sample RMS hop,
-            // so the test measures tempo estimation rather than missed tiny clicks.
             for (i in 0 until minOf(sampleRate / 10, samples.size - start)) {
                 samples[start + i] = (0.9 * kotlin.math.exp(-i / (sampleRate * 0.025))).toFloat()
             }
