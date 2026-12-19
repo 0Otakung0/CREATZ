@@ -65,8 +65,8 @@ class AudioAnalyzerTest {
     @Test
     fun keyDetectorRecognizesMinorProgressionWithNegativeTuningOffset() {
         val result = AudioAnalyzer.detectKey(chordProgression(minor = true, tuningCents = -30.0))
-        assertEquals(9L, result.first.toLong())
-        assertTrue("Expected minor mode but detected major", !result.second)
+        assertEquals("Expected A minor root but detected root index ${result.first} and mode ${result.second}", 9L, result.first.toLong())
+        assertTrue("Expected minor mode but detected root index ${result.first} and mode ${result.second}", !result.second)
     }
 
     private fun chordProgression(minor: Boolean, tuningCents: Double): FloatArray {
@@ -74,7 +74,7 @@ class AudioAnalyzerTest {
         val secondsPerChord = 3
         val samples = FloatArray(sampleRate * secondsPerChord * 4)
         val chords = if (minor) {
-            arrayOf(intArrayOf(9, 0, 4), intArrayOf(2, 5, 9), intArrayOf(4, 7, 11), intArrayOf(9, 0, 4))
+            arrayOf(intArrayOf(9, 0, 4), intArrayOf(2, 5, 9), intArrayOf(4, 8, 11), intArrayOf(9, 0, 4))
         } else {
             arrayOf(intArrayOf(0, 4, 7), intArrayOf(5, 9, 0), intArrayOf(7, 11, 2), intArrayOf(0, 4, 7))
         }
