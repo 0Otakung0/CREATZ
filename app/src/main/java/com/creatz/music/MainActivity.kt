@@ -376,15 +376,23 @@ private fun CREATZMainContent() {
     var normalizationSavePending by remember { mutableStateOf(projectLoad.normalizationNeedsSave) }
     var normalizationSaveError by remember { mutableStateOf(false) }
     var normalizationRetry by remember { mutableIntStateOf(0) }
+    val projectWriteLock = remember { Any() }
+    val projectWriteRevision = remember { java.util.concurrent.atomic.AtomicInteger(0) }
 
     LaunchedEffect(normalizationSavePending, projects, normalizationRetry) {
         if (normalizationSavePending && !projectDataCorrupt) {
             val snapshot = serializeProjects(projects)
+            val revision = projectWriteRevision.get()
             var saved = false
             for (attempt in 0 until 3) {
-                saved = withContext(Dispatchers.IO) {
-                    prefs.edit().putString("projects", snapshot).commit()
+                val result = withContext(Dispatchers.IO) {
+                    synchronized(projectWriteLock) {
+                        if (projectWriteRevision.get() != revision) null
+                        else prefs.edit().putString("projects", snapshot).commit()
+                    }
                 }
+                if (result == null) return@LaunchedEffect
+                saved = result
                 if (saved) break
                 if (attempt < 2) delay(500)
             }
@@ -612,7 +620,13 @@ private fun CREATZMainContent() {
     fun save() {
         // Never replace unreadable project data with an empty list.
         if (projectDataCorrupt) return
-        prefs.edit().putString("projects", serializeProjects(projects)).apply()
+        synchronized(projectWriteLock) {
+            // Invalidate any pending normalization retry before writing the latest state.
+            projectWriteRevision.incrementAndGet()
+            prefs.edit().putString("projects", serializeProjects(projects)).apply()
+        }
+        normalizationSavePending = false
+        normalizationSaveError = false
     }
 
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
