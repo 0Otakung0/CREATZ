@@ -93,13 +93,17 @@ object AudioAnalyzer {
                             if (output != null && info.size > 0) {
                                 output.position(info.offset); output.limit(info.offset + info.size)
                                 val buffer = output.slice().order(ByteOrder.LITTLE_ENDIAN)
-                                val mono = FloatArray(info.size / (2 * max(1, channels)) + 1)
+                                require(sourceRate > 0 && channels > 0) { "Invalid decoded audio format." }
+                                val frameCount = info.size / (2 * channels)
+                                val capacity = ((frameCount.toLong() * TARGET_RATE + sourceRate - 1) / sourceRate + 1)
+                                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                val mono = FloatArray(capacity)
                                 var written = 0
                                 while (buffer.remaining() >= 2 * channels) {
                                     var sum = 0f
                                     repeat(channels) { sum += buffer.short.toFloat() / 32768f }
                                     phase += TARGET_RATE.toLong()
-                                    if (phase >= sourceRate) {
+                                    while (phase >= sourceRate) {
                                         mono[written++] = sum / channels
                                         phase -= sourceRate.toLong()
                                     }
