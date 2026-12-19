@@ -25,4 +25,24 @@ class BeatSenseIntegrationTest {
         }
         assertEquals(120.0, detector.estimate(80.0, 160.0)!!.bpm, 2.0)
     }
+    @Test fun streamingResamplerUpsamplesWithoutDroppingOutputSamples() {
+        val targetRate = 11025
+        val sourceRate = 8000
+        val resampler = StreamingResampler(targetRate)
+        var outputCount = 0
+        repeat(sourceRate) { resampler.push(0.25f, sourceRate) { outputCount++ } }
+        assertEquals(targetRate, outputCount)
+    }
+
+    @Test fun streamingResamplerDownsamplesAcrossArbitraryChunks() {
+        val targetRate = 11025
+        val sourceRate = 48000
+        val resampler = StreamingResampler(targetRate)
+        var outputCount = 0
+        repeat(7) {
+            repeat(sourceRate / 7) { resampler.push(-0.25f, sourceRate) { outputCount++ } }
+        }
+        assertEquals(targetRate, outputCount)
+    }
+
 }
