@@ -47,7 +47,8 @@ data class Song(
     val bpm: String = "",
     val musicalKey: String = "",
     val lyrics: String = "",
-    val productionNotes: String = ""
+    val productionNotes: String = "",
+    val status: String = "Idea"
 )
 data class Project(
     val name: String,
@@ -101,7 +102,8 @@ fun CREATZ() {
                         name = s.optString("name"), demos = demos,
                         genre = s.optString("genre"), bpm = s.optString("bpm"),
                         musicalKey = s.optString("musicalKey"), lyrics = s.optString("lyrics"),
-                        productionNotes = s.optString("productionNotes")
+                        productionNotes = s.optString("productionNotes"),
+                        status = s.optString("status", "Idea")
                     )
                 }
             )
@@ -132,6 +134,7 @@ fun CREATZ() {
     var trackKey by remember { mutableStateOf("") }
     var trackLyrics by remember { mutableStateOf("") }
     var trackProductionNotes by remember { mutableStateOf("") }
+    var trackStatus by remember { mutableStateOf("Idea") }
     var showTrackEditor by remember { mutableStateOf(false) }
 
     fun stopPlayback() {
@@ -190,7 +193,8 @@ fun CREATZ() {
                     .put("name", s.name).put("demos", demos)
                     .put("genre", s.genre).put("bpm", s.bpm)
                     .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
-                    .put("productionNotes", s.productionNotes))
+                    .put("productionNotes", s.productionNotes)
+                    .put("status", s.status))
             }
             arr.put(JSONObject()
                 .put("name", p.name)
@@ -311,7 +315,7 @@ fun CREATZ() {
                                     Column(Modifier.weight(1f)) {
                                         Text("${i + 1}.  ${s.name}", fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            if (s.demos.isEmpty()) "No demo versions" else "${s.demos.size} demo version(s)",
+                                            (if (s.demos.isEmpty()) "No demo versions" else "${s.demos.size} demo version(s)") + "  •  " + s.status,
                                             color = muted, style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.padding(top = 4.dp)
                                         )
@@ -327,6 +331,7 @@ fun CREATZ() {
                                         trackKey = s.musicalKey
                                         trackLyrics = s.lyrics
                                         trackProductionNotes = s.productionNotes
+                                        trackStatus = s.status
                                         showTrackEditor = true
                                     }) { Icon(Icons.Default.Edit, null); Text(" Details") }
                                 }
@@ -455,6 +460,7 @@ fun CREATZ() {
                             OutlinedTextField(trackBpm, { trackBpm = it.filter { ch -> ch.isDigit() }.take(3) }, label = { Text("BPM") }, modifier = Modifier.weight(1f), singleLine = true)
                             OutlinedTextField(trackKey, { trackKey = it }, label = { Text("Key") }, modifier = Modifier.weight(1f), singleLine = true)
                         }
+                        OutlinedTextField(trackStatus, { trackStatus = it }, label = { Text("Production status") }, singleLine = true)
                         OutlinedTextField(trackLyrics, { trackLyrics = it }, label = { Text("Lyrics") }, minLines = 4)
                         OutlinedTextField(trackProductionNotes, { trackProductionNotes = it }, label = { Text("Production notes") }, minLines = 3)
                     }
@@ -465,7 +471,8 @@ fun CREATZ() {
                             val project = projects[opened]
                             val updatedSong = project.songs[editingTrack].copy(
                                 genre = trackGenre.trim(), bpm = trackBpm.trim(), musicalKey = trackKey.trim(),
-                                lyrics = trackLyrics, productionNotes = trackProductionNotes
+                                lyrics = trackLyrics, productionNotes = trackProductionNotes,
+                                status = trackStatus.trim().ifBlank { "Idea" }
                             )
                             projects = projects.toMutableList().also { list ->
                                 list[opened] = project.copy(songs = project.songs.toMutableList().also { it[editingTrack] = updatedSong })
