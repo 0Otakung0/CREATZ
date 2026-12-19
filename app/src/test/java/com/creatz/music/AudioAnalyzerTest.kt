@@ -69,15 +69,39 @@ class AudioAnalyzerTest {
         assertTrue("Expected minor mode but detected root index ${result.first} and mode ${result.second}", !result.second)
     }
 
-    private fun chordProgression(minor: Boolean, tuningCents: Double): FloatArray {
+    @Test
+    fun keyDetectorRecognizesAllTwentyFourMajorAndMinorKeys() {
+        for (minor in listOf(false, true)) {
+            for (root in 0 until 12) {
+                val result = AudioAnalyzer.detectKey(chordProgression(minor, 0.0, root))
+                assertEquals("Wrong root for mode=$minor root=$root: $result", root.toLong(), result.first.toLong())
+                assertEquals("Wrong mode for mode=$minor root=$root: $result", !minor, result.second)
+            }
+        }
+    }
+
+    @Test
+    fun keyDetectorHandlesDetunedHarmonicRichSignal() {
+        val result = AudioAnalyzer.detectKey(chordProgression(minor = false, tuningCents = 18.0, rootPitchClass = 7, harmonics = true))
+        assertEquals("Expected G major but detected $result", 7L, result.first.toLong())
+        assertTrue("Expected major mode but detected $result", result.second)
+    }
+
+    private fun chordProgression(
+        minor: Boolean,
+        tuningCents: Double,
+        rootPitchClass: Int = if (minor) 9 else 0,
+        harmonics: Boolean = false
+    ): FloatArray {
         val sampleRate = 11025
         val secondsPerChord = 3
         val samples = FloatArray(sampleRate * secondsPerChord * 4)
-        val chords = if (minor) {
-            arrayOf(intArrayOf(9, 0, 4), intArrayOf(2, 5, 9), intArrayOf(4, 8, 11), intArrayOf(9, 0, 4))
+        val intervals = if (minor) {
+            arrayOf(intArrayOf(0, 3, 7), intArrayOf(5, 8, 0), intArrayOf(7, 11, 2), intArrayOf(0, 3, 7))
         } else {
             arrayOf(intArrayOf(0, 4, 7), intArrayOf(5, 9, 0), intArrayOf(7, 11, 2), intArrayOf(0, 4, 7))
         }
+        val chords = intervals.map { chord -> chord.map { (it + rootPitchClass) % 12 }.toIntArray() }.toTypedArray()
         val tuningRatio = 2.0.pow(tuningCents / 1200.0)
         for (sample in samples.indices) {
             val chordIndex = (sample / (sampleRate * secondsPerChord)).coerceAtMost(3)
@@ -87,6 +111,10 @@ class AudioAnalyzerTest {
                 val midi = 48 + semitone
                 val fundamental = 440.0 * 2.0.pow((midi - 69) / 12.0) * tuningRatio
                 value += sin(2.0 * PI * fundamental * time)
+                if (harmonics) {
+                    value += 0.35 * sin(2.0 * PI * fundamental * 2.0 * time)
+                    value += 0.15 * sin(2.0 * PI * fundamental * 3.0 * time)
+                }
             }
             samples[sample] = (value * 0.12).toFloat()
         }
