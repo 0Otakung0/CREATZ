@@ -1,6 +1,7 @@
 package com.creatz.music
 
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -78,6 +79,7 @@ object AudioAnalyzer {
                 var outputDone = false
                 var sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
                 var sourceFrameIndex = 0L
                 var nextTargetPosition = 0.0
                 var previousMono = 0f
@@ -101,6 +103,10 @@ object AudioAnalyzer {
                             val outFormat = codec.outputFormat
                             sourceRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            pcmEncoding = outFormat.getInteger(
+                                MediaFormat.KEY_PCM_ENCODING,
+                                AudioFormat.ENCODING_PCM_16BIT
+                            )
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (outputIndex >= 0) {
@@ -110,18 +116,32 @@ object AudioAnalyzer {
                                 output.limit(info.offset + info.size)
                                 val buffer = output.slice().order(ByteOrder.LITTLE_ENDIAN)
                                 val safeChannels = max(1, channels)
-                                val frameCount = info.size / (2 * safeChannels)
+                                val bytesPerSample = when (pcmEncoding) {
+                                    AudioFormat.ENCODING_PCM_FLOAT -> 4
+                                    AudioFormat.ENCODING_PCM_16BIT -> 2
+                                    else -> throw IllegalArgumentException("Unsupported decoded PCM format: $pcmEncoding")
+                                }
+                                val frameCount = info.size / (bytesPerSample * safeChannels)
                                 val estimatedOutput = (frameCount.toDouble() * TARGET_RATE / sourceRate.coerceAtLeast(1)).toInt() + 2
                                 val resampled = FloatArray(estimatedOutput.coerceAtLeast(1))
                                 var write = 0
                                 repeat(frameCount) {
                                     var sum = 0f
-                                    repeat(safeChannels) { sum += buffer.short.toFloat() / 32768f }
+                                    repeat(safeChannels) {
+                                        sum += if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                            buffer.float.coerceIn(-1f, 1f)
+                                        } else {
+                                            buffer.short.toFloat() / 32768f
+                                        }
+                                    }
                                     val currentMono = sum / safeChannels
                                     while (nextTargetPosition <= sourceFrameIndex.toDouble() && write < resampled.size) {
-                                        val fraction = if (sourceFrameIndex == 0L) 0.0 else
-                                            (nextTargetPosition - (sourceFrameIndex - 1).toDouble()).coerceIn(0.0, 1.0)
-                                        val interpolated = previousMono + (currentMono - previousMono) * fraction.toFloat()
+                                        val interpolated = if (sourceFrameIndex == 0L) {
+                                            currentMono
+                                        } else {
+                                            val fraction = (nextTargetPosition - (sourceFrameIndex - 1).toDouble()).coerceIn(0.0, 1.0)
+                                            previousMono + (currentMono - previousMono) * fraction.toFloat()
+                                        }
                                         resampled[write++] = interpolated
                                         nextTargetPosition += sourceRate.toDouble() / TARGET_RATE
                                     }
