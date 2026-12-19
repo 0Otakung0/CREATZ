@@ -1,6 +1,7 @@
 package com.creatz.music
 
 import android.content.Intent
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.content.ComponentName
 import android.net.Uri
@@ -12,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,6 +54,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -716,8 +720,8 @@ private fun CREATZMainContent() {
             backupExecutor.execute {
                 val imported = runCatching {
                     val mimeType = ctx.contentResolver.getType(uri).orEmpty().lowercase()
-                    if (!mimeType.startsWith("image/")) {
-                        throw IllegalArgumentException("Please choose a supported image file.")
+                    if (mimeType !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) {
+                        throw IllegalArgumentException("Choose a JPG, PNG, or WebP image. Animated formats are not supported yet.")
                     }
                     val extension = when (mimeType) {
                         "image/jpeg", "image/jpg" -> "jpg"
@@ -729,11 +733,23 @@ private fun CREATZMainContent() {
                     val temporary = File.createTempFile("cover_import_", ".$extension", directory)
                     try {
                         ctx.contentResolver.openInputStream(uri)?.use { input ->
-                            temporary.outputStream().buffered().use { output -> input.copyTo(output, 16 * 1024) }
+                            temporary.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                var totalBytes = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    if (totalBytes > 25L * 1024 * 1024) {
+                                        throw IllegalArgumentException("Artwork must be 25 MB or smaller.")
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                            }
                         } ?: throw IllegalStateException("The selected image could not be opened.")
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeFile(temporary.absolutePath, bounds)
-                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 12000 || bounds.outHeight > 12000) {
                             throw IllegalArgumentException("The selected file is not a readable image.")
                         }
                         val destination = File(directory, "cover_${System.currentTimeMillis()}_${temporary.nameWithoutExtension}.$extension")
@@ -769,7 +785,7 @@ private fun CREATZMainContent() {
             backupExecutor.execute {
                 val imported = runCatching {
                     val mimeType = ctx.contentResolver.getType(uri).orEmpty().lowercase()
-                    if (!mimeType.startsWith("image/")) throw IllegalArgumentException("Please choose an image file.")
+                    if (mimeType !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) throw IllegalArgumentException("Choose a JPG, PNG, or WebP image. Animated formats are not supported yet.")
                     val extension = when (mimeType) {
                         "image/jpeg", "image/jpg" -> "jpg"
                         "image/png" -> "png"
@@ -784,7 +800,7 @@ private fun CREATZMainContent() {
                         } ?: throw IllegalStateException("The selected image could not be opened.")
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeFile(temporary.absolutePath, bounds)
-                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("The selected file is not a readable image.")
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 12000 || bounds.outHeight > 12000) throw IllegalArgumentException("The selected image is invalid or exceeds 12,000 pixels on one side.")
                         val destination = File(directory, "cover_${System.currentTimeMillis()}_${temporary.nameWithoutExtension}.$extension")
                         if (!temporary.renameTo(destination)) throw IllegalStateException("The image could not be saved to CREATZ storage.")
                         Uri.fromFile(destination).toString()
@@ -2190,14 +2206,33 @@ private fun Placeholder(title: String, body: String) {
 @Composable
 private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bitmap = remember(uri) {
-        if (uri.isBlank()) null else runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-        }.getOrNull()
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, uri) {
+        value = withContext(Dispatchers.IO) {
+            if (uri.isBlank()) null else runCatching {
+                val parsed = Uri.parse(uri)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    null
+                } else {
+                    var sampleSize = 1
+                    while (bounds.outWidth / sampleSize > 1024 || bounds.outHeight / sampleSize > 1024) {
+                        sampleSize *= 2
+                    }
+                    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    context.contentResolver.openInputStream(parsed)?.use {
+                        BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
+                    }
+                }
+            }.getOrNull()
+        }
     }
     Box(modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        if (bitmap != null) {
+            Image(bitmap!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+        } else {
+            Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        }
     }
 }
 
