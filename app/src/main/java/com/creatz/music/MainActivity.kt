@@ -239,6 +239,7 @@ fun CREATZ() {
             backupExecutor.execute {
                 try {
                     val paths = linkedMapOf<String, String>()
+                    var skippedAudio = 0
                     ctx.contentResolver.openOutputStream(destination)?.use { output ->
                         ZipOutputStream(BufferedOutputStream(output)).use { zip ->
                             var index = 0
@@ -261,6 +262,8 @@ fun CREATZ() {
                                                 input.use { it.copyTo(zip, 16 * 1024) }
                                                 zip.closeEntry()
                                                 paths[demo.uri] = entryPath
+                                            } else {
+                                                skippedAudio++
                                             }
                                         }
                                     }
@@ -278,7 +281,11 @@ fun CREATZ() {
                     } ?: throw IllegalStateException("Could not create the backup file.")
                     mainHandler.post {
                         backupBusy = false
-                        backupMessage = "Backup created. Audio files included: ${paths.size}."
+                        backupMessage = if (skippedAudio == 0) {
+                            "Backup created. Audio files included: ${paths.size}."
+                        } else {
+                            "Backup created with ${paths.size} audio file(s); ${skippedAudio} unavailable file(s) were skipped."
+                        }
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
