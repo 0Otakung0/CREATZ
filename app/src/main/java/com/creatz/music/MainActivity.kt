@@ -217,6 +217,10 @@ fun CREATZ() {
         }
     }
 
+    fun save() {
+        prefs.edit().putString("projects", serializeProjects(projects)).apply()
+    }
+
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
         projects = projects.map { project ->
             project.copy(songs = project.songs.map { song ->
@@ -228,10 +232,6 @@ fun CREATZ() {
 
     DisposableEffect(Unit) {
         onDispose { stopPlayback() }
-    }
-
-    fun save() {
-        prefs.edit().putString("projects", serializeProjects(projects)).apply()
     }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
