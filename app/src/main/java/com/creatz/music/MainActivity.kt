@@ -176,9 +176,76 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CREATZ() {
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(650)
+        showSplash = false
+    }
+    if (showSplash) {
+        CREATZLoadingScreen()
+    } else {
+        CREATZMainContent()
+    }
+}
+
+@Composable
+private fun CREATZLoadingScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier.size(92.dp)
+                    .background(Color(0xFF241923), RoundedCornerShape(26.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "C",
+                    color = accent,
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Black
+                )
+            }
+            Spacer(Modifier.height(22.dp))
+            Text(
+                "CREATZ",
+                color = Color.White,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 5.sp
+            )
+            Text(
+                "MUSIC IDEA STUDIO",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 2.sp,
+                modifier = Modifier.padding(top = 7.dp)
+            )
+            Spacer(Modifier.height(34.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(26.dp),
+                color = accent,
+                strokeWidth = 2.5.dp
+            )
+            Text(
+                "Preparing your studio…",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CREATZMainContent() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
