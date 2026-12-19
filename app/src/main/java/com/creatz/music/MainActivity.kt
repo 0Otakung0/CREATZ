@@ -120,6 +120,19 @@ data class Project(
     val stage: String = "Concept"
 )
 
+internal fun backupArtworkExtension(displayName: String?, mimeType: String?): String {
+    val normalizedMimeType = mimeType?.substringBefore(';')?.trim()?.lowercase()
+    when (normalizedMimeType) {
+        "image/jpeg", "image/jpg" -> return "jpg"
+        "image/png" -> return "png"
+        "image/webp" -> return "webp"
+    }
+    return when (displayName?.substringAfterLast('.', "")?.lowercase()) {
+        "jpg", "jpeg", "png", "webp" -> displayName.substringAfterLast('.').lowercase()
+        else -> "img"
+    }
+}
+
 private fun parseProjects(json: String): List<Project> = runCatching {
     val arr = JSONArray(json)
     (0 until arr.length()).map { i ->
@@ -355,6 +368,7 @@ private fun CREATZMainContent() {
     var playerDuration by remember { mutableIntStateOf(0) }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val controllerFuture = remember(ctx) {
@@ -498,7 +512,7 @@ private fun CREATZMainContent() {
         }
         analysisStates[uri] = "Analyzing…"
         analysisResults.remove(uri)
-        backupExecutor.execute {
+        analysisExecutor.execute {
             val result = runCatching { AudioAnalyzer.analyze(ctx, Uri.parse(uri)) }
             mainHandler.post {
                 result.onSuccess {
@@ -569,8 +583,11 @@ private fun CREATZMainContent() {
     var coverImportError by remember { mutableStateOf<String?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
 
-    DisposableEffect(backupExecutor) {
-        onDispose { backupExecutor.shutdown() }
+    DisposableEffect(backupExecutor, analysisExecutor) {
+        onDispose {
+            backupExecutor.shutdown()
+            analysisExecutor.shutdown()
+        }
     }
 
     val backupLauncher = rememberLauncherForActivityResult(
@@ -593,7 +610,22 @@ private fun CREATZMainContent() {
                                     val coverUri = Uri.parse(project.coverUri)
                                     val coverInput = runCatching { ctx.contentResolver.openInputStream(coverUri) }.getOrNull()
                                     if (coverInput != null) {
-                                        val coverPath = "images/${++index}_cover.jpg"
+                                        val coverDisplayName = runCatching {
+                                            ctx.contentResolver.query(
+                                                coverUri,
+                                                arrayOf(OpenableColumns.DISPLAY_NAME),
+                                                null,
+                                                null,
+                                                null
+                                            )?.use { cursor ->
+                                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                                            }
+                                        }.getOrNull()
+                                        val coverMimeType = runCatching {
+                                            ctx.contentResolver.getType(coverUri)
+                                        }.getOrNull()
+                                        val coverExtension = backupArtworkExtension(coverDisplayName, coverMimeType)
+                                        val coverPath = "images/${++index}_cover.$coverExtension"
                                         zip.putNextEntry(ZipEntry(coverPath))
                                         coverInput.use { it.copyTo(zip, 16 * 1024) }
                                         zip.closeEntry()
