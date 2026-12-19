@@ -1154,7 +1154,8 @@ fun CREATZ() {
                         Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Finished releases, ready for the world.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
                         val completedReleases = projects.withIndex().filter { (_, release) ->
-                            release.songs.isNotEmpty() && release.songs.all { it.status.equals("Mastered", ignoreCase = true) }
+                            release.kind == "Album" && release.songs.isNotEmpty() &&
+                                release.songs.all { it.status.equals("Mastered", ignoreCase = true) }
                         }
                         if (completedReleases.isEmpty()) {
                             Placeholder("No finished releases yet", "When every track in an album or single reaches Mastered, it will appear here.")
