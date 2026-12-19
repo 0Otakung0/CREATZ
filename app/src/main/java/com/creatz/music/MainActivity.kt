@@ -883,17 +883,17 @@ private fun CREATZMainContent() {
                         }
                     }
                     NavigationBar(containerColor = card) {
-                    listOf("Home", "CREATZ", "Demos", "Library", "Settings").forEachIndexed { i, label ->
+                    listOf("Home", "CREATZ", "Demo Library", "Library", "Settings").forEachIndexed { i, label ->
                         val icon = when (i) {
                             0 -> Icons.Default.Home
                             1 -> Icons.Default.Album
-                            2 -> Icons.Default.GraphicEq
+                            2 -> Icons.Default.LibraryMusic
                             3 -> Icons.Default.LibraryMusic
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
                             selected = page == i,
-                            onClick = { page = i; opened = -1 },
+                            onClick = { page = i; opened = -1; selectedTrack = -1 },
                             icon = { Icon(icon, label) },
                             label = { Text(label) },
                             colors = NavigationBarItemDefaults.colors(
@@ -907,7 +907,7 @@ private fun CREATZMainContent() {
                 }
             },
             floatingActionButton = {
-                if (page == 0 || page == 1) {
+                if (page == 1) {
                     FloatingActionButton(
                         onClick = { projectKind = "Album"; showDialog = true },
                         containerColor = accent
@@ -941,290 +941,224 @@ private fun CREATZMainContent() {
                         Heading("Quick capture")
                         Placeholder("Catch an idea", "Start a project and add your first track.")
                     }
-                    1 -> if (opened in projects.indices) {
-                        val p = projects[opened]
-                        TextButton(onClick = { opened = -1 }) { Text("‹  All CREATZ") }
-                        LaunchedEffect(opened) { moodboardText = projects.getOrNull(opened)?.moodboard.orEmpty() }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CoverArt(p.coverUri, Modifier.size(104.dp))
-                            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                Text("${p.kind}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}", color = muted, modifier = Modifier.padding(top = 6.dp))
-                                Text("Stage · ${p.stage}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
-                            }
-                            TextButton(onClick = {
-                                editReleaseName = p.name
-                                editReleaseGenre = p.genre
-                                editReleaseDescription = p.concept
-                                editReleaseCoverUri = p.coverUri
-                                editReleaseStage = p.stage
-                                showEditz = true
-                            }) { Text("Editz", color = accent, fontWeight = FontWeight.Bold) }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Heading("Moodboard")
-                        OutlinedTextField(
-                            value = moodboardText,
-                            onValueChange = { moodboardText = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Colors, visual references, atmosphere, artwork ideas…") },
-                            minLines = 3
-                        )
-                        OutlinedButton(onClick = {
-                            if (opened in projects.indices) {
-                                projects = projects.toMutableList().also { it[opened] = it[opened].copy(moodboard = moodboardText) }
-                                save()
-                            }
-                        }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) { Text("Save moodboard") }
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                            placeholder = { Text("Search tracks, lyrics, genre or status") },
-                            leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
-                            singleLine = true
-                        )
-                        Heading("Tracklist")
-                        val query = searchQuery.trim()
-                        val filteredSongs = p.songs.withIndex().filter { (_, song) ->
-                            query.isBlank() || listOf(song.name, song.genre, song.status, song.musicalKey, song.lyrics, song.productionNotes)
-                                .any { it.contains(query, ignoreCase = true) }
-                        }
-                        if (p.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
-                        else if (filteredSongs.isEmpty()) Placeholder("No matching tracks", "Try another title, lyric, genre or status.")
-                        filteredSongs.forEach { (i, s) ->
-                            Column(
-                                Modifier.fillMaxWidth().padding(bottom = 10.dp)                                    .background(card, RoundedCornerShape(16.dp)).padding(14.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("${i + 1}.  ${s.name}", fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            (if (s.demos.isEmpty()) "No demo versions" else "${s.demos.size} demo version(s)") + "  •  " + s.status,
-                                            color = muted, style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(top = 4.dp)
-                                        )
-                                    }
-                                    TextButton(onClick = { selectedTrack = i; audioPicker.launch(arrayOf("audio/*")) }) {
-                                        Icon(Icons.Default.Add, null)
-                                        Text(" Add demo")
-                                    }
-                                    TextButton(onClick = {
-                                        editingTrack = i
-                                        trackGenre = s.genre
-                                        trackBpm = s.bpm
-                                        trackKey = s.musicalKey
-                                        trackLyrics = s.lyrics
-                                        trackLyricsFormat = s.lyricsFormat
-                                        trackLyricsFileName = s.lyricsFileName
-                                        lyricsImportError = null
-                                        trackProductionNotes = s.productionNotes
-                                        trackStatus = s.status
-                                        showTrackEditor = true
-                                    }) { Icon(Icons.Default.Edit, null); Text(" Details") }
-                                }
-                                s.demos.forEachIndexed { versionIndex, d ->
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(18.dp))
-                                        Text(
-                                            d.name,
-                                            modifier = Modifier.weight(1f).padding(start = 8.dp),
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        if (d.favorite) Icon(Icons.Default.Favorite, "Favorite", tint = accent, modifier = Modifier.size(16.dp))
-                                        Text("#${versionIndex + 1}", color = muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        }
-                        if (p.kind != "Single") OutlinedTextField(
-                            songName, { songName = it }, modifier = Modifier.fillMaxWidth(),
-                            label = { Text("New track title") }, singleLine = true
-                        )
-                        if (p.kind != "Single") Button(
-                            onClick = {
-                                if (songName.isNotBlank()) {
-                                    projects = projects.toMutableList().also {
-                                        it[opened] = p.copy(songs = p.songs + Song(songName.trim()))
-                                    }
-                                    songName = ""
-                                    save()
-                                }
-                            },
-                            modifier = Modifier.padding(top = 12.dp)
+                    1 -> {
+                        Text("Start something new", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("CREATZ is where every project begins. Create the release first, then build its tracks and demos in Demo Library.",
+                            color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable { projectKind = "Album"; showDialog = true },
+                            color = card, shape = RoundedCornerShape(22.dp)
                         ) {
-                            Icon(Icons.Default.Add, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Add track")
-                        }
-                    } else {
-                        Text("CREATZ", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Albums and singles, all your releases in one place.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
-                        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("All", "Albums", "Singles").forEach { filter ->
-                                FilterChip(
-                                    selected = projectFilter == filter,
-                                    onClick = { projectFilter = filter },
-                                    label = { Text(filter) }
-                                )
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Icon(Icons.Default.AddCircle, null, tint = accent, modifier = Modifier.size(34.dp))
+                                Text("Create a new project", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("Choose Album or Single, add the basic details, and continue working on it from Demo Library.",
+                                    color = muted, style = MaterialTheme.typography.bodyMedium)
+                                Button(onClick = { projectKind = "Album"; showDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Create project")
+                                }
                             }
                         }
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                            placeholder = { Text("Search albums, tracks or concepts") },
-                            leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
-                            singleLine = true
-                        )
-                        val query = searchQuery.trim()
-                        val filteredProjects = projects.withIndex().filter { (_, project) ->
-                            (projectFilter == "All" || (projectFilter == "Albums" && project.kind == "Album") || (projectFilter == "Singles" && project.kind == "Single")) &&
-                            (query.isBlank() ||
-                                listOf(project.name, project.genre, project.concept).any { it.contains(query, ignoreCase = true) } ||
-                                project.songs.any { song ->
-                                    listOf(song.name, song.genre, song.status, song.musicalKey, song.lyrics, song.productionNotes)
-                                        .any { it.contains(query, ignoreCase = true) }
-                                }
-                            )
+                        Spacer(Modifier.height(18.dp))
+                        Heading("Your workflow")
+                        Placeholder("1 · Create", "Start an Album or Single here. This step creates the project structure only.")
+                        Placeholder("2 · Organize", "Open Demo Library to manage the release, its track list and every song.")
+                        Placeholder("3 · Create demos", "Open a song to listen to existing versions or add another audio demo.")
+                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
+                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Demo Library")
                         }
-                        if (projects.isEmpty()) Placeholder("Nothing in CREATZ yet", "Tap + to create your first album or single.")
-                        else if (filteredProjects.isEmpty()) Placeholder("No matching releases", "Try another title, track name or concept.")
-                        filteredProjects.forEach { (i, p) -> ProjectRow(p, i) { opened = i } }
                     }
                     2 -> {
-                        Text("Demo library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Every version, kept together.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
-                        val demos = projects.flatMap { project ->
-                            project.songs.flatMap { song ->
-                                song.demos.map { demo -> Triple(project.name, song.name, demo) }
+                        if (opened !in projects.indices) {
+                            Text("Demo Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("All your projects, from first idea to final version.", color = muted,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+                            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("All", "Albums", "Singles").forEach { filter ->
+                                    FilterChip(selected = projectFilter == filter, onClick = { projectFilter = filter }, label = { Text(filter) })
+                                }
                             }
-                        }
-                        val demoQuery = searchQuery.trim()
-                        val visibleDemos = demos.filter { (album, song, demo) ->
-                            (!favoritesOnly || demo.favorite) &&
-                                (demoQuery.isBlank() || listOf(album, song, demo.name, demo.note)
-                                    .any { it.contains(demoQuery, ignoreCase = true) })
-                        }
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            placeholder = { Text("Search demos, tracks or albums") },
-                            leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
-                            singleLine = true
-                        )
-                        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.End) {
-                            FilterChip(
-                                selected = favoritesOnly,
-                                onClick = { favoritesOnly = !favoritesOnly },
-                                label = { Text("Favorites only") },
-                                leadingIcon = { Icon(Icons.Default.Favorite, null, modifier = Modifier.size(16.dp)) }
+                            OutlinedTextField(
+                                value = searchQuery, onValueChange = { searchQuery = it },
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                                placeholder = { Text("Search projects, tracks or concepts") },
+                                leadingIcon = { Icon(Icons.Default.Search, null) },
+                                trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, "Clear search") } },
+                                singleLine = true
                             )
-                        }
-                        if (demos.isEmpty()) Placeholder("No demos yet", "Open an album, add a track, then attach one or more audio files.")
-                        else if (visibleDemos.isEmpty()) Placeholder("No matching demos", "Change your search or turn off Favorites only.")
-                        if (demos.isNotEmpty()) {
-                            val selectedA = demos.firstOrNull { it.third.uri == compareA }
-                            val selectedB = demos.firstOrNull { it.third.uri == compareB }
-                            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp)) {
-                                Text("A/B COMPARISON", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(8.dp))
-                                Text("A: ${selectedA?.third?.name ?: "Choose a version"}", fontWeight = FontWeight.SemiBold)
-                                Text("B: ${selectedB?.third?.name ?: "Choose another version"}", color = muted)
-                                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { compareA?.let { playDemo(it) } }, enabled = selectedA != null, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.PlayArrow, null); Text(" Play A")
+                            val query = searchQuery.trim()
+                            val filteredProjects = projects.withIndex().filter { (_, project) ->
+                                (projectFilter == "All" || (projectFilter == "Albums" && project.kind == "Album") ||
+                                    (projectFilter == "Singles" && project.kind == "Single")) &&
+                                    (query.isBlank() ||
+                                        listOf(project.name, project.genre, project.concept).any { it.contains(query, ignoreCase = true) } ||
+                                        project.songs.any { song ->
+                                            listOf(song.name, song.genre, song.status, song.musicalKey, song.lyrics, song.productionNotes)
+                                                .any { it.contains(query, ignoreCase = true) }
+                                        })
+                            }
+                            if (projects.isEmpty()) Placeholder("Your Demo Library is empty", "Create an Album or Single in CREATZ. It will appear here automatically.")
+                            else if (filteredProjects.isEmpty()) Placeholder("No matching projects", "Try another title, track name or concept.")
+                            filteredProjects.forEach { (i, project) ->
+                                ProjectRow(project, i) { opened = i; selectedTrack = -1; searchQuery = "" }
+                            }
+                        } else {
+                            val project = projects[opened]
+                            if (selectedTrack in project.songs.indices) {
+                                val song = project.songs[selectedTrack]
+                                TextButton(onClick = { selectedTrack = -1 }) {
+                                    Icon(Icons.Default.ArrowBack, null); Spacer(Modifier.width(6.dp)); Text(project.name)
+                                }
+                                LaunchedEffect(opened, selectedTrack) {
+                                    val currentSong = projects.getOrNull(opened)?.songs?.getOrNull(selectedTrack)
+                                    if (currentSong != null) {
+                                        trackGenre = currentSong.genre
+                                        trackBpm = currentSong.bpm
+                                        trackKey = currentSong.musicalKey
+                                        trackLyrics = currentSong.lyrics
+                                        trackLyricsFormat = currentSong.lyricsFormat
+                                        trackLyricsFileName = currentSong.lyricsFileName
+                                        trackProductionNotes = currentSong.productionNotes
+                                        trackStatus = currentSong.status
                                     }
-                                    OutlinedButton(onClick = { compareB?.let { playDemo(it) } }, enabled = selectedB != null, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.PlayArrow, null); Text(" Play B")
+                                }
+                                Text("SONG", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                Text(song.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                Text("Unknown  ·  ${project.name}", color = muted, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    PlayerInfoTile(Modifier.weight(1f), "BPM", song.bpm.ifBlank { "—" })
+                                    PlayerInfoTile(Modifier.weight(1f), "KEY", song.musicalKey.ifBlank { "—" })
+                                    PlayerInfoTile(Modifier.weight(1f), "STAGE", song.status)
+                                }
+                                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = {
+                                        editingTrack = selectedTrack
+                                        trackGenre = song.genre; trackBpm = song.bpm; trackKey = song.musicalKey
+                                        trackLyrics = song.lyrics; trackLyricsFormat = song.lyricsFormat
+                                        trackLyricsFileName = song.lyricsFileName; trackProductionNotes = song.productionNotes
+                                        trackStatus = song.status; lyricsImportError = null; showTrackEditor = true
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.Edit, null); Spacer(Modifier.width(6.dp)); Text("Song details")
+                                    }
+                                    Button(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add demo")
                                     }
                                 }
-                                if (compareA != null && compareA == compareB) Text("Choose two different versions for a useful comparison.", color = accent, style = MaterialTheme.typography.bodySmall)
+                                Heading("Demo Versions")
+                                if (song.demos.isEmpty()) Placeholder("No demos yet", "Add an audio file to start building versions of this song.")
+                                song.demos.forEachIndexed { versionIndex, demo ->
+                                    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                                        .background(card, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
+                                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                                Text(demo.name, fontWeight = FontWeight.SemiBold)
+                                                Text("Version ${versionIndex + 1}" + if (demo.note.isNotBlank()) " · ${demo.note}" else "",
+                                                    color = muted, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            IconButton(onClick = { playDemo(demo.uri) }) {
+                                                Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                    if (playingUri == demo.uri) "Pause demo" else "Play demo", tint = accent)
+                                            }
+                                            IconButton(onClick = { updateDemo(demo.uri) { it.copy(favorite = !it.favorite) } }) {
+                                                Icon(if (demo.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                                    "Toggle favorite", tint = if (demo.favorite) accent else muted)
+                                            }
+                                            IconButton(onClick = {
+                                                editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
+                                            }) { Icon(Icons.Default.MoreHoriz, "Edit demo", tint = muted) }
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(onClick = { compareA = demo.uri }, modifier = Modifier.weight(1f)) {
+                                                Text(if (compareA == demo.uri) "✓ A" else "Set A")
+                                            }
+                                            TextButton(onClick = { compareB = demo.uri }, modifier = Modifier.weight(1f)) {
+                                                Text(if (compareB == demo.uri) "✓ B" else "Set B")
+                                            }
+                                            TextButton(onClick = { startAnalysis(demo.uri) }, modifier = Modifier.weight(1f)) {
+                                                Icon(Icons.Default.GraphicEq, null); Text("Key/BPM")
+                                            }
+                                            TextButton(onClick = { startMetadataEdit(demo.uri) }, modifier = Modifier.weight(1f)) {
+                                                Icon(Icons.Default.Edit, null); Text("Tags")
+                                            }
+                                        }
+                                        when (analysisStates[demo.uri]) {
+                                            "Analyzing…" -> Text("Analyzing key & BPM…", color = muted, style = MaterialTheme.typography.labelSmall)
+                                            "Ready" -> analysisResults[demo.uri]?.let { result ->
+                                                Text("${result.keyLabel}  •  ${result.bpm} BPM" +
+                                                    if (showConfidence) "  •  Key ${result.keyConfidence}% / BPM ${result.bpmConfidence}%" else "",
+                                                    color = accent, style = MaterialTheme.typography.labelMedium)
+                                            }
+                                            null -> Unit
+                                            else -> Text("Analysis unavailable: ${analysisStates[demo.uri]}", color = muted, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                                if (compareA != null || compareB != null) {
+                                    Surface(color = card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(14.dp)) {
+                                            Text("A/B COMPARISON", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            Text("A: ${song.demos.firstOrNull { it.uri == compareA }?.name ?: "Choose a version"}", color = muted)
+                                            Text("B: ${song.demos.firstOrNull { it.uri == compareB }?.name ?: "Choose another version"}", color = muted)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedButton(onClick = { compareA?.let { playDemo(it) } }, enabled = song.demos.any { it.uri == compareA }, modifier = Modifier.weight(1f)) { Text("Play A") }
+                                                OutlinedButton(onClick = { compareB?.let { playDemo(it) } }, enabled = song.demos.any { it.uri == compareB }, modifier = Modifier.weight(1f)) { Text("Play B") }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (playbackMessage != null) Text(playbackMessage!!, color = accent, style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                TextButton(onClick = { opened = -1; selectedTrack = -1 }) {
+                                    Icon(Icons.Default.ArrowBack, null); Spacer(Modifier.width(6.dp)); Text("All projects")
+                                }
+                                LaunchedEffect(opened) { moodboardText = projects.getOrNull(opened)?.moodboard.orEmpty() }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CoverArt(project.coverUri, Modifier.size(112.dp))
+                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                        Text(project.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                        Text("${project.kind}  •  ${project.genre}  •  ${project.songs.size} ${if (project.kind == "Single") "track" else "tracks"}",
+                                            color = muted, modifier = Modifier.padding(top = 6.dp))
+                                        Text("Stage · ${project.stage}", color = accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+                                    }
+                                    TextButton(onClick = {
+                                        editReleaseName = project.name; editReleaseGenre = project.genre
+                                        editReleaseDescription = project.concept; editReleaseCoverUri = project.coverUri
+                                        editReleaseStage = project.stage; showEditz = true
+                                    }) { Text("Editz", color = accent, fontWeight = FontWeight.Bold) }
+                                }
+                                Spacer(Modifier.height(18.dp))
+                                Heading(if (project.kind == "Single") "Single Track" else "Track List")
+                                if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
+                                project.songs.forEachIndexed { index, track ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(bottom = 9.dp).background(card, RoundedCornerShape(16.dp))
+                                            .clickable { selectedTrack = index }.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("${index + 1}".padStart(2, '0'), color = accent, fontWeight = FontWeight.Bold)
+                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                            Text(track.name, fontWeight = FontWeight.SemiBold)
+                                            Text("${track.demos.size} demo(s)  ·  ${track.status}", color = muted, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = muted)
+                                    }
+                                }
+                                if (project.kind != "Single") {
+                                    OutlinedTextField(songName, { songName = it }, modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("New track title") }, singleLine = true)
+                                    Button(onClick = {
+                                        if (songName.isNotBlank() && opened in projects.indices) {
+                                            val current = projects[opened]
+                                            projects = projects.toMutableList().also { it[opened] = current.copy(songs = current.songs + Song(songName.trim())) }
+                                            songName = ""; save()
+                                        }
+                                    }, modifier = Modifier.padding(top = 10.dp)) {
+                                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add track")
+                                    }
+                                }
                             }
                         }
-                        visibleDemos.forEach { (album, song, demo) ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                    .background(card, RoundedCornerShape(16.dp)).padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(24.dp))
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(demo.name, fontWeight = FontWeight.SemiBold)
-                                    Text("$song  •  $album", color = muted, style = MaterialTheme.typography.bodySmall)
-                                }
-                                IconButton(onClick = {
-                                    if (autoOpenPlayer) selectedPlayerUri = demo.uri
-                                    if (activeDemoUri != demo.uri || playingUri != demo.uri) playDemo(demo.uri)
-                                }) {
-                                    Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        if (playingUri == demo.uri) "Playing demo" else "Open player", tint = accent)
-                                }
-                                IconButton(onClick = { updateDemo(demo.uri) { it.copy(favorite = !it.favorite) } }) {
-                                    Icon(if (demo.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        "Toggle favorite", tint = if (demo.favorite) accent else muted)
-                                }
-                                IconButton(onClick = {
-                                    editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
-                                }) { Icon(Icons.Default.Edit, "Edit demo", tint = muted) }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                TextButton(onClick = { compareA = demo.uri }, modifier = Modifier.weight(1f)) {
-                                    Text(if (compareA == demo.uri) "✓ A" else "Set A", maxLines = 1)
-                                }
-                                TextButton(onClick = { compareB = demo.uri }, modifier = Modifier.weight(1f)) {
-                                    Text(if (compareB == demo.uri) "✓ B" else "Set B", maxLines = 1)
-                                }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 28.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                TextButton(
-                                    onClick = { startAnalysis(demo.uri) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Default.GraphicEq, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Key & BPM", maxLines = 1)
-                                }
-                                TextButton(
-                                    onClick = { startMetadataEdit(demo.uri) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Edit tags", maxLines = 1)
-                                }
-                            }
-                            when (analysisStates[demo.uri]) {
-                                "Analyzing…" -> Text("Analyzing key & BPM…", color = muted, style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(start = 36.dp, top = 2.dp))
-                                "Ready" -> analysisResults[demo.uri]?.let { result ->
-                                    Text("${result.keyLabel}  •  ${result.bpm} BPM" +
-                                            if (showConfidence) "  •  Key ${result.keyConfidence}% / BPM ${result.bpmConfidence}%" else "",
-                                        color = accent, style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(start = 36.dp, top = 2.dp))
-                                }
-                                null -> Unit
-                                else -> Text("Analysis unavailable: ${analysisStates[demo.uri]}", color = muted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(start = 36.dp, top = 2.dp))
-                            }
-                            if (demo.note.isNotBlank()) Text(demo.note, color = muted,
-                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
-                        }
-                        if (playbackMessage != null) Text(playbackMessage!!, color = accent, style = MaterialTheme.typography.bodySmall)
                     }
                     3 -> {
                         Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -1756,7 +1690,7 @@ private fun CREATZMainContent() {
         if (showDialog) {
             AlertDialog(
                 onDismissRequest = { showDialog = false },
-                title = { Text("Create in CREATZ") },
+                title = { Text("Create project") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Choose release type")
@@ -1795,8 +1729,9 @@ private fun CREATZMainContent() {
                             singleTrackName = ""
                             concept = ""
                             showDialog = false
-                            page = 1
+                            page = 2
                             opened = projects.lastIndex
+                            selectedTrack = -1
                         }
                     }) { Text("Create") }
                 },
