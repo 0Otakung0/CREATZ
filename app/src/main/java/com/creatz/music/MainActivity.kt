@@ -145,7 +145,7 @@ internal fun backupArtworkExtension(displayName: String?, mimeType: String?): St
         "image/gif" -> return "gif"
     }
     val filenameExtension = displayName?.substringAfterLast('.', "")?.lowercase()
-    return filenameExtension?.takeIf { it in setOf("jpg", "jpeg", "png", "webp") } ?: "img"
+    return filenameExtension?.takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif") } ?: "img"
 }
 
 internal fun ensureStableProjectIds(json: String): String {
@@ -1100,6 +1100,7 @@ private fun CREATZMainContent() {
                         "image/jpeg", "image/jpg" -> "jpg"
                         "image/png" -> "png"
                         "image/webp" -> "webp"
+                        "image/gif" -> "gif"
                         else -> "img"
                     }
                     val directory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
