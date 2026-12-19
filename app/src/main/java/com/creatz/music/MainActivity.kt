@@ -109,6 +109,11 @@ data class Song(
     val productionNotes: String = "",
     val status: String = "Idea"
 )
+private data class ProjectLoadResult(
+    val projects: List<Project>,
+    val isCorrupt: Boolean
+)
+
 data class Project(
     val name: String,
     val genre: String,
@@ -288,18 +293,17 @@ private fun CREATZMainContent() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
-    var projectDataCorrupt by remember { mutableStateOf(false) }
-    fun readProjects(): List<Project> {
+    val projectLoad = remember(prefs) {
         val raw = prefs.getString("projects", "[]") ?: "[]"
-        return runCatching { parseProjects(raw) }.getOrElse {
-            projectDataCorrupt = true
+        val parsed = runCatching { parseProjects(raw) }
+        if (parsed.isFailure) {
             // Preserve the original bytes before showing an empty recovery view.
             prefs.edit().putString("projects_corrupt_backup", raw).apply()
-            emptyList()
         }
+        ProjectLoadResult(parsed.getOrDefault(emptyList()), parsed.isFailure)
     }
-
-    var projects by remember { mutableStateOf(readProjects()) }
+    var projectDataCorrupt by remember { mutableStateOf(projectLoad.isCorrupt) }
+    var projects by remember { mutableStateOf(projectLoad.projects) }
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
