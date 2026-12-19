@@ -816,6 +816,7 @@ private fun CREATZMainContent() {
                     if (content.length > 1_048_576) throw IllegalStateException("Lyrics file is larger than 1 MB.")
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
+                        extension == "qrc" -> "QRC"
                         extension == "lrc" || Regex("(?m)^\\s*\\[\\d{1,2}:\\d{2}").containsMatchIn(content) -> "LRC"
                         extension in listOf("ttml", "ttlm", "xml") || content.contains("<tt", ignoreCase = true) -> "TTML"
                         else -> "Plain Text"
@@ -1857,7 +1858,7 @@ private fun CREATZMainContent() {
                         Text("LYRICS  •  ${trackLyricsFormat.uppercase()}", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (trackLyricsFileName.isNotBlank()) Text(trackLyricsFileName, color = muted, style = MaterialTheme.typography.labelSmall)
                         OutlinedButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, enabled = !lyricsImportBusy, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(8.dp)); Text(if (lyricsImportBusy) "Importing lyrics…" else "Import LRC / TTML / Text file")
+                            Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(8.dp)); Text(if (lyricsImportBusy) "Importing lyrics…" else "Import LRC / QRC / TTML / Text file")
                         }
                         if (lyricsImportBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         lyricsImportError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
