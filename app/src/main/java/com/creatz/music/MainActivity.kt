@@ -196,8 +196,12 @@ fun CREATZ() {
     var analysisResult by remember { mutableStateOf<AudioAnalysisResult?>(null) }
     var analysisError by remember { mutableStateOf<String?>(null) }
 
+    val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
     fun stopPlayback() {
-        runCatching { player?.stop() }        runCatching { player?.release() }
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
         player = null
         playingUri = null
     }
@@ -232,18 +236,6 @@ fun CREATZ() {
         save()
     }
 
-    fun applyAnalysisToTrack(uri: String, result: AudioAnalysisResult) {
-        projects = projects.map { project ->
-            project.copy(songs = project.songs.map { song ->
-                if (song.demos.any { it.uri == uri }) song.copy(
-                    bpm = result.bpm.toString(),
-                    musicalKey = result.keyLabel
-                ) else song
-            })
-        }
-        save()
-    }
-
     fun startAnalysis(uri: String) {
         analyzingUri = uri
         analysisBusy = true
@@ -263,8 +255,6 @@ fun CREATZ() {
         onDispose { stopPlayback() }
     }
 
-    val backupExecutor = remember { Executors.newSingleThreadExecutor() }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var backupBusy by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
@@ -796,7 +786,8 @@ fun CREATZ() {
                             Text("Restore from backup")
                         }
                         if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                        if (backupMessage != null) Text(backupMessage!!, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp))                        Heading("Creative tools")
+                        if (backupMessage != null) Text(backupMessage!!, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp))
+                        Heading("Creative tools")
                         Placeholder("Lyrics & notes", "Keep writing, stories and production notes together.")
                         Placeholder("Moodboard", "Collect the visual direction for your next project.")
                         Placeholder("Archive", "Completed ideas can live here.")
@@ -879,17 +870,9 @@ fun CREATZ() {
                 },
                 confirmButton = {
                     TextButton(
-                        onClick = {
-                            val uri = analyzingUri
-                            val result = analysisResult
-                            if (uri != null && result != null) applyAnalysisToTrack(uri, result)
-                            analyzingUri = null
-                        },
-                        enabled = !analysisBusy && analysisResult != null
-                    ) { Text("Apply to track") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { analyzingUri = null }) { Text("Close") }
+                        onClick = { analyzingUri = null },
+                        enabled = !analysisBusy
+                    ) { Text("Close") }
                 }
             )
         }
