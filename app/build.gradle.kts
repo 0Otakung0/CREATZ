@@ -3,10 +3,50 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val ciVersionName = "0.1.$ciVersionCode"
+
 android {
     namespace = "com.creatz.music"
     compileSdk = 35
-    defaultConfig { applicationId = "com.creatz.music"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1-demo" }
+
+    defaultConfig {
+        applicationId = "com.creatz.music"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = ciVersionCode
+        versionName = ciVersionName
+    }
+
+    signingConfigs {
+        create("ciStable") {
+            val keystorePath = System.getenv("CREATZ_KEYSTORE_PATH")
+            val storePasswordValue = System.getenv("CREATZ_KEYSTORE_PASSWORD")
+            val keyAliasValue = System.getenv("CREATZ_KEY_ALIAS")
+            val keyPasswordValue = System.getenv("CREATZ_KEY_PASSWORD")
+
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+            }
+            if (!storePasswordValue.isNullOrBlank()) {
+                storePassword = storePasswordValue
+            }
+            if (!keyAliasValue.isNullOrBlank()) {
+                keyAlias = keyAliasValue
+            }
+            if (!keyPasswordValue.isNullOrBlank()) {
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("ciStable")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -14,8 +54,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+    }
 }
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
