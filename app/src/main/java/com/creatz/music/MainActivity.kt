@@ -533,6 +533,7 @@ private fun CREATZMainContent() {
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
     var editReleaseCoverUri by remember { mutableStateOf("") }
+    var editOriginalCoverUri by remember { mutableStateOf("") }
     var coverImportBusy by remember { mutableStateOf(false) }
     var coverImportError by remember { mutableStateOf<String?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
@@ -766,6 +767,9 @@ private fun CREATZMainContent() {
                     coverImportBusy = false
                     imported.onSuccess { savedUri ->
                         if (opened == albumIndex && albumIndex in projects.indices) {
+                            if (editReleaseCoverUri != editOriginalCoverUri && editReleaseCoverUri.isNotBlank()) {
+                                deleteManagedCover(ctx, editReleaseCoverUri)
+                            }
                             editReleaseCoverUri = savedUri
                         } else {
                             runCatching { File(Uri.parse(savedUri).path.orEmpty()).delete() }
@@ -796,7 +800,17 @@ private fun CREATZMainContent() {
                     val temporary = File.createTempFile("new_cover_", ".$extension", directory)
                     try {
                         ctx.contentResolver.openInputStream(uri)?.use { input ->
-                            temporary.outputStream().buffered().use { output -> input.copyTo(output, 16 * 1024) }
+                            temporary.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                var totalBytes = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    if (totalBytes > 25L * 1024 * 1024) throw IllegalArgumentException("Artwork must be 25 MB or smaller.")
+                                    output.write(buffer, 0, count)
+                                }
+                            }
                         } ?: throw IllegalStateException("The selected image could not be opened.")
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeFile(temporary.absolutePath, bounds)
@@ -811,7 +825,10 @@ private fun CREATZMainContent() {
                 }
                 mainHandler.post {
                     newProjectCoverBusy = false
-                    imported.onSuccess { newProjectCoverUri = it }.onFailure {
+                    imported.onSuccess {
+                        if (newProjectCoverUri.isNotBlank()) deleteManagedCover(ctx, newProjectCoverUri)
+                        newProjectCoverUri = it
+                    }.onFailure {
                         newProjectCoverError = it.message ?: "The selected artwork could not be imported."
                     }
                 }
@@ -1370,6 +1387,7 @@ private fun CREATZMainContent() {
                                         TextButton(onClick = {
                                             editReleaseName = project.name; editReleaseGenre = project.genre
                                             editReleaseDescription = project.concept; editReleaseCoverUri = project.coverUri
+                                            editOriginalCoverUri = project.coverUri
                                             coverImportError = null
                                             editReleaseStage = project.stage; showEditz = true
                                         }) { Text("Edit project", color = accent, fontWeight = FontWeight.Bold) }
@@ -1497,6 +1515,11 @@ private fun CREATZMainContent() {
                             Text(if (editReleaseCoverUri.isBlank()) "Add album artwork" else "Change album artwork")
                         }
                         Text("Choose an image from your device's photo library. CREATZ saves a private copy so the cover remains available after reopening the app.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        if (editReleaseCoverUri.isNotBlank()) {
+                            TextButton(onClick = { editReleaseCoverUri = "" }, enabled = !coverImportBusy) {
+                                Text("Remove artwork")
+                            }
+                        }
                         if (coverImportBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         coverImportError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
                     }
@@ -1514,11 +1537,22 @@ private fun CREATZMainContent() {
                                 )
                             }
                             save()
+                            if (editOriginalCoverUri != editReleaseCoverUri &&
+                                projects.none { it.coverUri == editOriginalCoverUri } &&
+                                editOriginalCoverUri.isNotBlank()) {
+                                deleteManagedCover(ctx, editOriginalCoverUri)
+                            }
                         }
                         showEditz = false
                     }) { Text("Save") }
                 },
-                dismissButton = { TextButton(onClick = { showEditz = false }) { Text("Cancel") } }
+                dismissButton = { TextButton(onClick = {
+                    if (editReleaseCoverUri != editOriginalCoverUri && editReleaseCoverUri.isNotBlank()) {
+                        deleteManagedCover(ctx, editReleaseCoverUri)
+                    }
+                    editReleaseCoverUri = editOriginalCoverUri
+                    showEditz = false
+                }) { Text("Cancel") } }
             )
         }
         if (showRestoreConfirm) {
@@ -2084,7 +2118,11 @@ private fun CREATZMainContent() {
         }
         if (showDialog) {
             AlertDialog(
-                onDismissRequest = { showDialog = false },
+                onDismissRequest = {
+                    if (newProjectCoverUri.isNotBlank()) deleteManagedCover(ctx, newProjectCoverUri)
+                    newProjectCoverUri = ""
+                    showDialog = false
+                },
                 title = { Text("Create project") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2114,7 +2152,15 @@ private fun CREATZMainContent() {
                             Spacer(Modifier.width(8.dp))
                             Text(if (newProjectCoverUri.isBlank()) "Add album artwork (optional)" else "Change album artwork")
                         }
-                        if (newProjectCoverUri.isNotBlank()) CoverArt(newProjectCoverUri, Modifier.size(88.dp))
+                        if (newProjectCoverUri.isNotBlank()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CoverArt(newProjectCoverUri, Modifier.size(88.dp))
+                                TextButton(onClick = {
+                                    deleteManagedCover(ctx, newProjectCoverUri)
+                                    newProjectCoverUri = ""
+                                }) { Text("Remove cover") }
+                            }
+                        }
                         if (newProjectCoverBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         newProjectCoverError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
                     }
@@ -2147,6 +2193,16 @@ private fun CREATZMainContent() {
                 dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } }
             )
         }
+    }
+}
+
+private fun deleteManagedCover(context: Context, uri: String) {
+    runCatching {
+        val parsed = Uri.parse(uri)
+        if (parsed.scheme != "file") return
+        val target = File(parsed.path ?: return).canonicalFile
+        val managedDirectory = File(context.filesDir, "creatz_images").canonicalFile
+        if (target.parentFile == managedDirectory) target.delete()
     }
 }
 
