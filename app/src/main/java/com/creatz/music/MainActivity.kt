@@ -166,6 +166,9 @@ fun CREATZ() {
     fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
 
     var projects by remember { mutableStateOf(readProjects()) }
+    var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
+    var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
+    var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
     var page by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
@@ -562,7 +565,7 @@ fun CREATZ() {
                 )
             }
             save()
-            startAnalysis(uri.toString(), showDialog = false)
+            if (autoAnalyze) startAnalysis(uri.toString(), showDialog = false)
         }
     }
 
@@ -576,12 +579,13 @@ fun CREATZ() {
             containerColor = bg,
             bottomBar = {
                 NavigationBar(containerColor = card) {
-                    listOf("Home", "Albums", "Demos", "Library").forEachIndexed { i, label ->
+                    listOf("Home", "Albums", "Demos", "Library", "Settings").forEachIndexed { i, label ->
                         val icon = when (i) {
                             0 -> Icons.Default.Home
                             1 -> Icons.Default.Album
                             2 -> Icons.Default.GraphicEq
-                            else -> Icons.Default.LibraryMusic
+                            3 -> Icons.Default.LibraryMusic
+                            else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
                             selected = page == i,
@@ -897,7 +901,7 @@ fun CREATZ() {
                         }
                         if (playbackMessage != null) Text(playbackMessage!!, color = accent, style = MaterialTheme.typography.bodySmall)
                     }
-                    else -> {
+                    3 -> {
                         Text("Your library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("A home for the details behind the music.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
                         Heading("Data management")
@@ -926,6 +930,47 @@ fun CREATZ() {
                         Placeholder("Lyrics & notes", "Keep writing, stories and production notes together.")
                         Placeholder("Moodboard", "Collect the visual direction for your next project.")
                         Placeholder("Archive", "Completed ideas can live here.")
+                    }
+                    4 -> {
+                        Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("Make CREATZ work the way you create.", color = muted,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        Heading("Audio analysis")
+                        SettingPreference("Auto Detect Key & BPM",
+                            "Analyze each audio file as soon as it is added.", autoAnalyze) {
+                            autoAnalyze = it
+                            prefs.edit().putBoolean("setting_auto_analyze", it).apply()
+                        }
+                        SettingPreference("Show analysis confidence",
+                            "Display estimated confidence with Key and BPM.", showConfidence) {
+                            showConfidence = it
+                            prefs.edit().putBoolean("setting_show_confidence", it).apply()
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Heading("Playback")
+                        SettingPreference("Open full player when playing a demo",
+                            "Open Now Playing when you tap a demo's play button.", autoOpenPlayer) {
+                            autoOpenPlayer = it
+                            prefs.edit().putBoolean("setting_auto_open_player", it).apply()
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Heading("Storage & backup")
+                        Placeholder("Your files stay yours",
+                            "Key & BPM analysis does not modify original audio. Metadata editing creates a separate edited MP3 copy.")
+                        OutlinedButton(onClick = { page = 3; opened = -1 }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Default.Archive, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open backup & restore")
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Heading("About")
+                        Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                            Text("CREATZ", fontWeight = FontWeight.Bold, color = accent)
+                            Text("Music Idea Studio • 0.1-demo", color = muted,
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                            Text("Offline-first • Local library", color = muted,
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
                 }
             }
@@ -1244,6 +1289,27 @@ fun CREATZ() {
 private fun formatPlayerTime(milliseconds: Int): String {
     val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
+@Composable
+private fun SettingPreference(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .background(card, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(description, color = muted, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp))
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }
 
 @Composable
