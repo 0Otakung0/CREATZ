@@ -15,6 +15,7 @@ object LyricsParser {
         return runCatching {
             when (format.uppercase()) {
                 "LRC" -> parseLrc(content)
+                "QRC" -> parseQrc(content)
                 "TTML", "TTLM" -> parseTtml(content)
                 else -> parsePlainText(content)
             }
@@ -27,6 +28,16 @@ object LyricsParser {
             .filter { it.isNotBlank() }
             .map { LyricLine(null, it) }
             .toList()
+
+    /**
+     * QRC stores line timestamps like LRC and may add inline word timing tags.
+     * The current player model is line-based, so preserve line timing and strip
+     * word tags cleanly rather than displaying raw timing markup.
+     */
+    private fun parseQrc(content: String): List<LyricLine> {
+        val withoutWordTiming = content.replace(Regex("""<[^>]*>"""), "")
+        return parseLrc(withoutWordTiming)
+    }
 
     private fun parseLrc(content: String): List<LyricLine> {
         val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
