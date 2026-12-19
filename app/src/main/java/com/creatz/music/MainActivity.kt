@@ -515,6 +515,8 @@ private fun CREATZMainContent() {
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
     var editReleaseCoverUri by remember { mutableStateOf("") }
+    var coverImportBusy by remember { mutableStateOf(false) }
+    var coverImportError by remember { mutableStateOf<String?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
 
     DisposableEffect(backupExecutor) {
@@ -694,9 +696,55 @@ private fun CREATZMainContent() {
 
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         val albumIndex = opened
-        if (uri != null && albumIndex in projects.indices) {
-            runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            editReleaseCoverUri = uri.toString()
+        if (uri != null && albumIndex in projects.indices && !coverImportBusy) {
+            coverImportBusy = true
+            coverImportError = null
+            backupExecutor.execute {
+                val imported = runCatching {
+                    val mimeType = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+                    if (!mimeType.startsWith("image/")) {
+                        throw IllegalArgumentException("Please choose a supported image file.")
+                    }
+                    val extension = when (mimeType) {
+                        "image/jpeg", "image/jpg" -> "jpg"
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> "img"
+                    }
+                    val directory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
+                    val temporary = File.createTempFile("cover_import_", ".$extension", directory)
+                    try {
+                        ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            temporary.outputStream().buffered().use { output -> input.copyTo(output, 16 * 1024) }
+                        } ?: throw IllegalStateException("The selected image could not be opened.")
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(temporary.absolutePath, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                            throw IllegalArgumentException("The selected file is not a readable image.")
+                        }
+                        val destination = File(directory, "cover_\${System.currentTimeMillis()}_\${temporary.nameWithoutExtension}.$extension")
+                        if (!temporary.renameTo(destination)) {
+                            throw IllegalStateException("The image could not be saved to CREATZ storage.")
+                        }
+                        Uri.fromFile(destination).toString()
+                    } catch (error: Exception) {
+                        temporary.delete()
+                        throw error
+                    }
+                }
+                mainHandler.post {
+                    coverImportBusy = false
+                    imported.onSuccess { savedUri ->
+                        if (opened == albumIndex && albumIndex in projects.indices) {
+                            editReleaseCoverUri = savedUri
+                        } else {
+                            runCatching { File(Uri.parse(savedUri).path.orEmpty()).delete() }
+                        }
+                    }.onFailure { error ->
+                        coverImportError = error.message ?: "The selected artwork could not be imported."
+                    }
+                }
+            }
         }
     }
 
@@ -1251,6 +1299,7 @@ private fun CREATZMainContent() {
                                         TextButton(onClick = {
                                             editReleaseName = project.name; editReleaseGenre = project.genre
                                             editReleaseDescription = project.concept; editReleaseCoverUri = project.coverUri
+                                            coverImportError = null
                                             editReleaseStage = project.stage; showEditz = true
                                         }) { Text("Edit project", color = accent, fontWeight = FontWeight.Bold) }
                                     }
@@ -1369,17 +1418,20 @@ private fun CREATZMainContent() {
                         }
                         OutlinedButton(
                             onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            enabled = !coverImportBusy,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Image, null)
                             Spacer(Modifier.width(8.dp))
                             Text(if (editReleaseCoverUri.isBlank()) "Add album artwork" else "Change album artwork")
                         }
-                        Text("Choose an image from your device's photo library.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Choose an image from your device's photo library. CREATZ saves a private copy so the cover remains available after reopening the app.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        if (coverImportBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        coverImportError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !coverImportBusy, onClick = {
                         if (opened in projects.indices && editReleaseName.isNotBlank()) {
                             projects = projects.toMutableList().also { list ->
                                 list[opened] = list[opened].copy(
