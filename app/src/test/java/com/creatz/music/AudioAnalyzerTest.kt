@@ -199,6 +199,40 @@ class ProjectIdentityMigrationTest {
     }
 
     @Test
+    fun duplicateImportedIdsAreRegeneratedWithinEachEntityType() {
+        val json = """[
+            {
+                "id":"same-project","name":"One","genre":"","concept":"",
+                "songs":[
+                    {"id":"same-song","name":"Verse","demos":[
+                        {"id":"same-demo","name":"Demo A","uri":"content://audio/1"},
+                        {"id":"same-demo","name":"Demo B","uri":"content://audio/2"}
+                    ]},
+                    {"id":"same-song","name":"Chorus"}
+                ]
+            },
+            {
+                "id":"same-project","name":"Two","genre":"","concept":"",
+                "songs":[{"id":"same-song","name":"Bridge","demos":[
+                    {"id":"same-demo","name":"Demo C","uri":"content://audio/3"}
+                ]}]
+            }
+        ]"""
+
+        val projects = parseProjects(json)
+        assertEquals(projects.size, projects.map { it.id }.distinct().size)
+        val songs = projects.flatMap { it.songs }
+        assertEquals(songs.size, songs.map { it.id }.distinct().size)
+        val demos = songs.flatMap { it.demos }
+        assertEquals(demos.size, demos.map { it.id }.distinct().size)
+
+        val roundTrip = parseProjects(serializeProjects(projects))
+        assertEquals(projects.map { it.id }, roundTrip.map { it.id })
+        assertEquals(songs.map { it.id }, roundTrip.flatMap { it.songs }.map { it.id })
+        assertEquals(demos.map { it.id }, roundTrip.flatMap { it.songs }.flatMap { it.demos }.map { it.id })
+    }
+
+    @Test
     fun existingIdsArePreservedWhenParsingAndSerializing() {
         val json = """[{
             "id":"project-1","name":"Album","genre":"","concept":"",
