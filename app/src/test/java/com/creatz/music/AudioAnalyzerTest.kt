@@ -1,9 +1,9 @@
 package com.creatz.music
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
 class AudioAnalyzerTest {
@@ -43,12 +43,13 @@ class AudioAnalyzerTest {
             assertEquals("Unexpected magnitude at bin $bin", 1.0, magnitude, 1e-9)
         }
     }
+
     @Test
     fun bpmDetectorDoesNotDoubleGenuineSlowTempo() {
         val expectedBpm = 70
         val samples = clickTrack(expectedBpm, seconds = 24)
         val detected = AudioAnalyzer.detectBpm(samples).first
-        assertEquals(expectedBpm, detected, 2)
+        assertTrue("Expected about $expectedBpm BPM but detected $detected", kotlin.math.abs(expectedBpm - detected) <= 2)
     }
 
     @Test
@@ -56,7 +57,7 @@ class AudioAnalyzerTest {
         val expectedBpm = 180
         val samples = clickTrack(expectedBpm, seconds = 16)
         val detected = AudioAnalyzer.detectBpm(samples).first
-        assertEquals(expectedBpm, detected, 3)
+        assertTrue("Expected about $expectedBpm BPM but detected $detected", kotlin.math.abs(expectedBpm - detected) <= 3)
     }
 
     private fun clickTrack(bpm: Int, seconds: Int): FloatArray {
@@ -73,5 +74,4 @@ class AudioAnalyzerTest {
         }
         return samples
     }
-
 }
