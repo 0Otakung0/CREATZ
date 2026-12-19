@@ -1628,6 +1628,7 @@ private fun CREATZMainContent() {
                                     isSeeking = false
                                 },
                                 valueRange = 0f..playerDuration.coerceAtLeast(1).toFloat(),
+                                enabled = playerDuration > 0,
                                 colors = SliderDefaults.colors(
                                     thumbColor = Color.White,
                                     activeTrackColor = accent,
@@ -1635,9 +1636,10 @@ private fun CREATZMainContent() {
                                 )
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatPlayerTime(playerPosition), color = muted, style = MaterialTheme.typography.labelSmall)
+                                val displayedPosition = if (isSeeking) seekPreviewPosition else playerPosition
+                                Text(formatPlayerTime(displayedPosition), color = muted, style = MaterialTheme.typography.labelSmall)
                                 Text(
-                                    "-${formatPlayerTime((playerDuration - playerPosition).coerceAtLeast(0))}",
+                                    if (playerDuration > 0) "-${formatPlayerTime((playerDuration - displayedPosition).coerceAtLeast(0))}" else "--:--",
                                     color = muted,
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -1794,7 +1796,11 @@ private fun CREATZMainContent() {
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                                 ) {
                                                     Text(
-                                                        if (followLyricsPlayback) "FOLLOWING" else "FOLLOW",
+                                                        when {
+                                                            lyricLines.none { it.startMs != null } -> "NO SYNC"
+                                                            followLyricsPlayback -> "FOLLOWING"
+                                                            else -> "FOLLOW"
+                                                        },
                                                         color = if (followLyricsPlayback) accent else muted,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold
