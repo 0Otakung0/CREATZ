@@ -141,6 +141,42 @@ internal fun backupArtworkExtension(displayName: String?, mimeType: String?): St
     return filenameExtension?.takeIf { it in setOf("jpg", "jpeg", "png", "webp") } ?: "img"
 }
 
+internal fun ensureStableProjectIds(json: String): String {
+    val projects = JSONArray(json)
+    val projectIds = mutableSetOf<String>()
+    val songIds = mutableSetOf<String>()
+    val demoIds = mutableSetOf<String>()
+
+    fun ensureId(item: JSONObject, used: MutableSet<String>) {
+        val current = item.optString("id").trim()
+        if (current.isNotEmpty() && used.add(current)) return
+        val generated = UUID.randomUUID().toString()
+        item.put("id", generated)
+        used.add(generated)
+    }
+
+    for (projectIndex in 0 until projects.length()) {
+        val project = projects.getJSONObject(projectIndex)
+        val songs = project.optJSONArray("songs") ?: JSONArray().also { project.put("songs", it) }
+        for (songIndex in 0 until songs.length()) {
+            val song = songs.getJSONObject(songIndex)
+            val demos = song.optJSONArray("demos") ?: JSONArray().also { versions ->
+                val legacyAudio = song.optString("audio")
+                if (legacyAudio.isNotBlank()) {
+                    versions.put(JSONObject().put("name", "Original demo").put("uri", legacyAudio))
+                }
+                song.put("demos", versions)
+            }
+            for (demoIndex in 0 until demos.length()) {
+                ensureId(demos.getJSONObject(demoIndex), demoIds)
+            }
+            ensureId(song, songIds)
+        }
+        ensureId(project, projectIds)
+    }
+    return projects.toString()
+}
+
 internal fun parseProjects(json: String): List<Project> = runCatching {
     val arr = JSONArray(json)
     val projectIds = mutableSetOf<String>()
@@ -317,10 +353,14 @@ private fun CREATZMainContent() {
 
     val projectLoad = remember(prefs) {
         val raw = prefs.getString("projects", "[]") ?: "[]"
-        val parsed = runCatching { parseProjects(raw) }
+        val normalized = runCatching { ensureStableProjectIds(raw) }
+        val parsed = normalized.mapCatching { parseProjects(it) }
         if (parsed.isFailure) {
-            // Preserve the original bytes before showing an empty recovery view.
+            // Preserve the exact original JSON before showing an empty recovery view.
             prefs.edit().putString("projects_corrupt_backup", raw).apply()
+        } else {
+            val normalizedJson = normalized.getOrThrow()
+            if (normalizedJson != raw) prefs.edit().putString("projects", normalizedJson).commit()
         }
         ProjectLoadResult(parsed.getOrDefault(emptyList()), parsed.isFailure, raw)
     }
@@ -880,7 +920,7 @@ private fun CREATZMainContent() {
                         }
                     }
 
-                    val restoredJson = restoredProjects.toString()
+                    val restoredJson = ensureStableProjectIds(restoredProjects.toString())
                     val parsedProjects = parseProjects(restoredJson)
                     if (parsedProjects.size != restoredProjects.length()) {
                         throw IllegalArgumentException("Backup project data is invalid. Your current projects were not changed.")

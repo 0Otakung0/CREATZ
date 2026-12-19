@@ -233,6 +233,35 @@ class ProjectIdentityMigrationTest {
     }
 
     @Test
+    fun stableIdNormalizationPreservesUnknownFieldsAndLegacyAudio() {
+        val legacyJson = """[{
+            "name":"Old project","genre":"","concept":"","futureField":"keep-me",
+            "songs":[{"name":"Old song","audio":"content://audio/legacy","futureSongField":42}]
+        }]"""
+
+        val normalized = ensureStableProjectIds(legacyJson)
+        val root = org.json.JSONArray(normalized)
+        val project = root.getJSONObject(0)
+        val song = project.getJSONArray("songs").getJSONObject(0)
+        val demo = song.getJSONArray("demos").getJSONObject(0)
+
+        assertEquals("keep-me", project.getString("futureField"))
+        assertEquals(42, song.getInt("futureSongField"))
+        assertTrue(project.getString("id").isNotBlank())
+        assertTrue(song.getString("id").isNotBlank())
+        assertTrue(demo.getString("id").isNotBlank())
+        assertEquals("content://audio/legacy", demo.getString("uri"))
+
+        val parsed = parseProjects(normalized)
+        val normalizedAgain = ensureStableProjectIds(normalized)
+        val parsedAgain = parseProjects(normalizedAgain)
+        assertEquals(parsed.single().id, parsedAgain.single().id)
+        assertEquals(parsed.single().songs.single().id, parsedAgain.single().songs.single().id)
+        assertEquals(parsed.single().songs.single().demos.single().id,
+            parsedAgain.single().songs.single().demos.single().id)
+    }
+
+    @Test
     fun existingIdsArePreservedWhenParsingAndSerializing() {
         val json = """[{
             "id":"project-1","name":"Album","genre":"","concept":"",
