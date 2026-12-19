@@ -103,10 +103,9 @@ object AudioAnalyzer {
                             val outFormat = codec.outputFormat
                             sourceRate = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                            pcmEncoding = outFormat.getInteger(
-                                MediaFormat.KEY_PCM_ENCODING,
-                                AudioFormat.ENCODING_PCM_16BIT
-                            )
+                            pcmEncoding = runCatching {
+                                outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            }.getOrDefault(AudioFormat.ENCODING_PCM_16BIT)
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (outputIndex >= 0) {
