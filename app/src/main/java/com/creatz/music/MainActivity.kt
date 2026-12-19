@@ -29,6 +29,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1021,12 +1022,18 @@ private fun CREATZMainContent() {
                                         )
                                     }
                                     IconButton(onClick = { playDemo(activeDemo.third.uri) }) {
-                                        Icon(
-                                            if (playingUri == activeDemo.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                            contentDescription = if (playingUri == activeDemo.third.uri) "Pause" else "Play",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(27.dp)
-                                        )
+                                        AnimatedContent(
+                                            targetState = playingUri == activeDemo.third.uri,
+                                            transitionSpec = { (fadeIn(tween(130)) + scaleIn(initialScale = 0.75f, animationSpec = tween(170))) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.75f, animationSpec = tween(130))) },
+                                            label = "mini-player-play-pause"
+                                        ) { isPlaying ->
+                                            Icon(
+                                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(27.dp)
+                                            )
+                                        }
                                     }
                                     IconButton(onClick = { selectedPlayerUri = activeDemo.third.uri }) {
                                         Icon(Icons.Default.OpenInFull, contentDescription = "Open full player", tint = muted)
@@ -1724,6 +1731,11 @@ private fun CREATZMainContent() {
                         }
                         Spacer(Modifier.height(18.dp))
                         if (current != null) {
+                            val artworkScale by animateFloatAsState(
+                                targetValue = if (playingUri == current.third.uri) 1.018f else 1f,
+                                animationSpec = tween(durationMillis = 850),
+                                label = "now-playing-artwork-scale"
+                            )
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                                 shape = RoundedCornerShape(26.dp),
@@ -1731,7 +1743,10 @@ private fun CREATZMainContent() {
                                 shadowElevation = 14.dp
                             ) {
                                 Box(
-                                    Modifier.fillMaxWidth().aspectRatio(1f).animateContentSize(tween(300)), 
+                                    Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer {
+                                        scaleX = artworkScale
+                                        scaleY = artworkScale
+                                    }.animateContentSize(tween(300)), 
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (current.first.coverUri.isNotBlank()) {
