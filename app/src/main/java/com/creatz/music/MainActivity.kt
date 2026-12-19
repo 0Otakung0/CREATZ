@@ -127,10 +127,8 @@ internal fun backupArtworkExtension(displayName: String?, mimeType: String?): St
         "image/png" -> return "png"
         "image/webp" -> return "webp"
     }
-    return when (displayName?.substringAfterLast('.', "")?.lowercase()) {
-        "jpg", "jpeg", "png", "webp" -> displayName.substringAfterLast('.').lowercase()
-        else -> "img"
-    }
+    val filenameExtension = displayName?.substringAfterLast('.', "")?.lowercase()
+    return filenameExtension?.takeIf { it in setOf("jpg", "jpeg", "png", "webp") } ?: "img"
 }
 
 private fun parseProjects(json: String): List<Project> = runCatching {
