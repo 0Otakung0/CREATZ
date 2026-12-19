@@ -936,43 +936,127 @@ private fun CREATZMainContent() {
                 }
                 when (page) {
                     0 -> {
-                        Text("Your creative space", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Keep every idea moving.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 26.dp))
-                        Heading("Recently worked on")
-                        if (projects.isEmpty()) Placeholder("Your first release starts here", "Create an album or a single to collect tracks and demos.")
-                        projects.take(4).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
-                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
-                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Demo Library")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 22.dp)) {
+                            Text("YOUR STUDIO", color = accent, style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            Text("Make something\nthat feels like you.", style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp)
+                            Text("Every sound starts somewhere. Keep it here.", color = muted,
+                                style = MaterialTheme.typography.bodyMedium)
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Heading("Quick capture")
-                        Placeholder("Catch an idea", "Start a project and add your first track.")
-                    }
-                    1 -> {
-                        Text("Start something new", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("CREATZ is where every project begins. Create the release first, then build its tracks and demos in Demo Library.",
-                            color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { projectKind = "Album"; showDialog = true },
-                            color = card, shape = RoundedCornerShape(22.dp)
-                        ) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Icon(Icons.Default.AddCircle, null, tint = accent, modifier = Modifier.size(34.dp))
-                                Text("Create a new project", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Text("Choose Album or Single, add the basic details, and continue working on it from Demo Library.",
-                                    color = muted, style = MaterialTheme.typography.bodyMedium)
-                                Button(onClick = { projectKind = "Album"; showDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Create project")
+                        Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF251D29),
+                            shape = RoundedCornerShape(26.dp)) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("START A NEW RELEASE", color = accent, style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                        Text("What are we making?", color = Color.White, style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                                    }
+                                    Icon(Icons.Default.GraphicEq, null, tint = accent, modifier = Modifier.size(34.dp))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = { projectKind = "Album"; showDialog = true }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.Album, null); Spacer(Modifier.width(6.dp)); Text("Album")
+                                    }
+                                    OutlinedButton(onClick = { projectKind = "Single"; showDialog = true }, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.MusicNote, null); Spacer(Modifier.width(6.dp)); Text("Single")
+                                    }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Heading("Your workflow")
-                        Placeholder("1 · Create", "Start an Album or Single here. This step creates the project structure only.")
-                        Placeholder("2 · Organize", "Open Demo Library to manage the release, its track list and every song.")
-                        Placeholder("3 · Create demos", "Open a song to listen to existing versions or add another audio demo.")
-                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
+                        Spacer(Modifier.height(28.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Heading("Your projects")
+                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("See all", color = accent) }
+                        }
+                        val totalTracks = projects.sumOf { it.songs.size }
+                        val totalDemos = projects.sumOf { release -> release.songs.sumOf { it.demos.size } }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("RELEASES" to projects.size.toString(), "TRACKS" to totalTracks.toString(),
+                                "DEMOS" to totalDemos.toString()).forEach { item ->
+                                Surface(Modifier.weight(1f), color = card, shape = RoundedCornerShape(17.dp)) {
+                                    Column(Modifier.padding(vertical = 14.dp, horizontal = 12.dp)) {
+                                        Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text(item.second, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
+                        Heading("Recently worked on")
+                        if (projects.isEmpty()) {
+                            Surface(Modifier.fillMaxWidth(), color = card, shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Default.LibraryMusic, null, tint = accent, modifier = Modifier.size(30.dp))
+                                    Text("Your first idea belongs here", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                    Text("Create an Album or Single above. Your projects and demos will stay organized in Demo Library.",
+                                        color = muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        projects.take(3).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Demo Library")
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    1 -> {
+                        Text("CREATE", color = accent, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("A new world\nbegins with one idea.", style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp, modifier = Modifier.padding(top = 8.dp))
+                        Text("Choose the format. Shape the sound. Build your release.", color = muted,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
+                        Surface(Modifier.fillMaxWidth(), color = Color(0xFF251D29), shape = RoundedCornerShape(24.dp)) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("CHOOSE YOUR FORMAT", color = accent, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Surface(Modifier.weight(1f).clickable { projectKind = "Album"; showDialog = true },
+                                        color = card, shape = RoundedCornerShape(18.dp)) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(Icons.Default.Album, null, tint = accent, modifier = Modifier.size(30.dp))
+                                            Text("Album", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                                            Text("A collection of tracks, one bigger story.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                            Text("CREATE ALBUM  →", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Surface(Modifier.weight(1f).clickable { projectKind = "Single"; showDialog = true },
+                                        color = card, shape = RoundedCornerShape(18.dp)) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Icon(Icons.Default.MusicNote, null, tint = accent, modifier = Modifier.size(30.dp))
+                                            Text("Single", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                                            Text("One track. One focused moment.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                            Text("CREATE SINGLE  →", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(26.dp))
+                        Heading("THE CREATION FLOW")
+                        listOf(
+                            "01" to ("Build your release" to "Name your project, choose its genre and define the concept."),
+                            "02" to ("Shape each song" to "Set the track stage, BPM, key, lyrics and production notes."),
+                            "03" to ("Collect every version" to "Add demos, compare A/B and keep the creative process together.")
+                        ).forEach { step ->
+                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp),
+                                verticalAlignment = Alignment.Top) {
+                                Text(step.first, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                    Text(step.second.first, fontWeight = FontWeight.Bold)
+                                    Text(step.second.second, color = muted, style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(top = 4.dp))
+                                }
+                            }
+                        }
+                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
+                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Go to Demo Library")
                         }
                     }
                     2 -> {
