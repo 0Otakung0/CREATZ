@@ -92,9 +92,9 @@ object LyricsParser {
                 }
                 XmlPullParser.END_TAG -> {
                     if (parser.name.substringAfter(':').equals("p", ignoreCase = true) && inParagraph) {
-                        val text = paragraphText.toString().replace("\\r\\n", "\\n")
+                        val text = paragraphText.toString().replace("\r\n", "\n")
                             .lines().map { it.replace(Regex("[\\t ]+"), " ").trim() }
-                            .filter { it.isNotEmpty() }.joinToString("\\n")
+                            .filter { it.isNotEmpty() }.joinToString("\n")
                         if (text.isNotBlank()) lines += LyricLine(paragraphStart, text)
                         inParagraph = false
                         paragraphStart = null
