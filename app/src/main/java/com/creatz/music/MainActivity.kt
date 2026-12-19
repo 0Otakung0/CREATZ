@@ -221,6 +221,7 @@ fun CREATZ() {
     val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
     val analysisStates = remember { mutableStateMapOf<String, String>() }
     var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
+    var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
 
@@ -232,18 +233,34 @@ fun CREATZ() {
         runCatching { player?.release() }
         player = null
         playingUri = null
+        activeDemoUri = null
+        playerPosition = 0
+        playerDuration = 0
     }
     fun playDemo(uri: String) {
-        if (playingUri == uri) { stopPlayback(); return }
+        if (activeDemoUri == uri && player != null) {
+            val current = player
+            if (runCatching { current?.isPlaying == true }.getOrDefault(false)) {
+                runCatching { current?.pause() }
+                playingUri = null
+            } else {
+                runCatching { current?.start() }.onSuccess { playingUri = uri }.onFailure {
+                    playbackMessage = "Unable to resume this audio file."
+                }
+            }
+            return
+        }
         stopPlayback()
         playbackMessage = null
         val created = runCatching { MediaPlayer.create(ctx, Uri.parse(uri)) }.getOrNull()
         if (created == null) { playbackMessage = "This audio file could not be opened."; return }
         player = created
+        activeDemoUri = uri
         playingUri = uri
+        playerDuration = runCatching { created.duration }.getOrDefault(0)
         created.setOnCompletionListener {
-            runCatching { it.release() }
-            if (playingUri == uri) { player = null; playingUri = null }
+            runCatching { it.seekTo(0) }
+            if (activeDemoUri == uri) { playingUri = null; playerPosition = 0 }
         }
         runCatching { created.start() }.onFailure {
             playbackMessage = "Unable to play this audio file."
@@ -311,6 +328,14 @@ fun CREATZ() {
                     metadataError = it.message ?: "Could not read MP3 metadata."
                 }
             }
+        }
+    }
+
+    LaunchedEffect(activeDemoUri, playingUri) {
+        while (activeDemoUri != null) {
+            playerPosition = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
+            playerDuration = runCatching { player?.duration ?: 0 }.getOrDefault(0)
+            delay(400)
         }
     }
 
@@ -583,7 +608,47 @@ fun CREATZ() {
         Scaffold(
             containerColor = bg,
             bottomBar = {
-                NavigationBar(containerColor = card) {
+                Column {
+                    val activeDemo = projects.asSequence().flatMap { project ->
+                        project.songs.asSequence().flatMap { song ->
+                            song.demos.asSequence().map { demo -> Triple(project, song, demo) }
+                        }
+                    }.firstOrNull { it.third.uri == activeDemoUri }
+                    if (activeDemo != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = Color(0xFF25232A), shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedPlayerUri = activeDemo.third.uri }
+                                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(42.dp).background(Color(0xFF3A2933), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                        if (activeDemo.first.coverUri.isNotBlank()) CoverArt(activeDemo.first.coverUri, Modifier.fillMaxSize())
+                                        else Icon(Icons.Default.MusicNote, null, tint = accent)
+                                    }
+                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                        Text(activeDemo.third.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("${activeDemo.second.name}  •  ${activeDemo.first.name}", maxLines = 1, color = muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    IconButton(onClick = { playDemo(activeDemo.third.uri) }) {
+                                        Icon(if (playingUri == activeDemo.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (playingUri == activeDemo.third.uri) "Pause" else "Play", tint = Color.White)
+                                    }
+                                    IconButton(onClick = { selectedPlayerUri = activeDemo.third.uri }) {
+                                        Icon(Icons.Default.OpenInFull, contentDescription = "Open full player", tint = muted)
+                                    }
+                                }
+                                LinearProgressIndicator(
+                                    progress = { if (playerDuration > 0) (playerPosition.toFloat() / playerDuration).coerceIn(0f, 1f) else 0f },
+                                    modifier = Modifier.fillMaxWidth().height(2.dp), color = accent, trackColor = Color.Transparent
+                                )
+                            }
+                        }
+                    }
+                    NavigationBar(containerColor = card) {
                     listOf("Home", "CREATZ", "Demos", "Library", "Settings").forEachIndexed { i, label ->
                         val icon = when (i) {
                             0 -> Icons.Default.Home
@@ -603,6 +668,7 @@ fun CREATZ() {
                                 unselectedIconColor = muted, unselectedTextColor = muted
                             )
                         )
+                    }
                     }
                 }
             },
@@ -854,7 +920,7 @@ fun CREATZ() {
                                 }
                                 IconButton(onClick = {
                                     if (autoOpenPlayer) selectedPlayerUri = demo.uri
-                                    if (playingUri != demo.uri) playDemo(demo.uri)
+                                    if (activeDemoUri != demo.uri || playingUri != demo.uri) playDemo(demo.uri)
                                 }) {
                                     Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         if (playingUri == demo.uri) "Playing demo" else "Open player", tint = accent)
@@ -1018,13 +1084,6 @@ fun CREATZ() {
             }
             val currentIndex = allDemos.indexOfFirst { it.third.uri == selectedPlayerUri }
             val current = allDemos.getOrNull(currentIndex)
-            LaunchedEffect(selectedPlayerUri, playingUri) {
-                while (selectedPlayerUri != null) {
-                    playerPosition = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
-                    playerDuration = runCatching { player?.duration ?: 0 }.getOrDefault(0)
-                    delay(400)
-                }
-            }
             Dialog(
                 onDismissRequest = { selectedPlayerUri = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
