@@ -645,7 +645,7 @@ private fun CREATZMainContent() {
             backupBusy = true
             backupMessage = "Checking backup…"
             backupExecutor.execute {
-                val stagingDirectory = File(ctx.cacheDir, "creatz_restore_\${System.currentTimeMillis()}").apply { mkdirs() }
+                val stagingDirectory = File(ctx.cacheDir, "creatz_restore_${System.currentTimeMillis()}").apply { mkdirs() }
                 val stagedEntries = mutableMapOf<String, File>()
                 val installedFiles = mutableListOf<File>()
                 try {
@@ -733,7 +733,7 @@ private fun CREATZMainContent() {
                     }
                     val missingAudio = expectedAudioPaths.filter { !stagedEntries.containsKey(it) }
                     if (missingAudio.isNotEmpty()) {
-                        throw IllegalArgumentException("\${missingAudio.size} audio file(s) referenced by this backup are missing. Your current projects were not changed.")
+                        throw IllegalArgumentException("${missingAudio.size} audio file(s) referenced by this backup are missing. Your current projects were not changed.")
                     }
 
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
@@ -743,11 +743,11 @@ private fun CREATZMainContent() {
                         val staged = stagedEntries[path] ?: return@forEachIndexed
                         val targetDirectory = if (path.startsWith("images/")) imageDirectory else audioDirectory
                         val extension = path.substringAfterLast('.', "bin").replace(Regex("[^A-Za-z0-9]"), "").take(8).ifBlank { "bin" }
-                        val installed = File.createTempFile("restored_\${index}_", ".$extension", targetDirectory)
+                        val installed = File.createTempFile("restored_${index}_", ".$extension", targetDirectory)
+                        installedFiles.add(installed)
                         staged.inputStream().buffered().use { input ->
                             installed.outputStream().buffered().use { output -> input.copyTo(output, 16 * 1024) }
                         }
-                        installedFiles.add(installed)
                         restoredUris[path] = Uri.fromFile(installed).toString()
                     }
 
@@ -785,13 +785,13 @@ private fun CREATZMainContent() {
                         compareB = null
                         stopPlayback()
                         backupBusy = false
-                        backupMessage = "Restore complete. \${projects.size} release(s) recovered."
+                        backupMessage = "Restore complete. ${projects.size} release(s) recovered."
                     }
                 } catch (error: Exception) {
                     installedFiles.forEach { runCatching { it.delete() } }
                     mainHandler.post {
                         backupBusy = false
-                        backupMessage = "Restore failed: \${error.message ?: "unknown error"}"
+                        backupMessage = "Restore failed: ${error.message ?: "unknown error"}"
                     }
                 } finally {
                     runCatching { stagingDirectory.deleteRecursively() }
