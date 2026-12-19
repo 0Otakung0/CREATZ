@@ -296,7 +296,7 @@ fun CREATZ() {
 
         val metadata = MediaMetadata.Builder()
             .setTitle(details?.third?.name ?: "CREATZ Demo")
-            .setArtist(details?.second?.name ?: "Unknown track")
+            .setArtist("Unknown")
             .setAlbumTitle(details?.first?.name ?: "CREATZ")
             .build()
         val item = MediaItem.Builder()
@@ -722,7 +722,7 @@ fun CREATZ() {
                                             color = Color.White
                                         )
                                         Text(
-                                            "${activeDemo.second.name}  ·  ${activeDemo.first.name}",
+                                            "Unknown  ·  ${activeDemo.first.name}",
                                             maxLines = 1,
                                             color = muted,
                                             style = MaterialTheme.typography.labelSmall,
@@ -1248,7 +1248,7 @@ fun CREATZ() {
                                         maxLines = 2
                                     )
                                     Text(
-                                        current.second.name,
+                                        "Unknown",
                                         color = Color(0xFFE0B5C7),
                                         style = MaterialTheme.typography.titleMedium,
                                         modifier = Modifier.padding(top = 5.dp),
