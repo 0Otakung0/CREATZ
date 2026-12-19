@@ -3,10 +3,12 @@ name: Android Build
 concurrency:
   group: android-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
 on:
   push:
     branches: [main, "work/**"]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,7 +26,25 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - name: Build debug APK
+      - name: Configure persistent app signing key
+        env:
+          CREATZ_KEYSTORE_BASE64: ${{ secrets.CREATZ_KEYSTORE_BASE64 }}
+          CREATZ_KEYSTORE_PASSWORD: ${{ secrets.CREATZ_KEYSTORE_PASSWORD }}
+          CREATZ_KEY_ALIAS: ${{ secrets.CREATZ_KEY_ALIAS }}
+          CREATZ_KEY_PASSWORD: ${{ secrets.CREATZ_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CREATZ_KEYSTORE_BASE64" || -z "$CREATZ_KEYSTORE_PASSWORD" || -z "$CREATZ_KEY_ALIAS" || -z "$CREATZ_KEY_PASSWORD" ]]; then
+            echo "::error::Missing signing secrets. Add CREATZ_KEYSTORE_BASE64, CREATZ_KEYSTORE_PASSWORD, CREATZ_KEY_ALIAS, and CREATZ_KEY_PASSWORD in GitHub repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$CREATZ_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/creatz-upload.jks"
+          test -s "$RUNNER_TEMP/creatz-upload.jks"
+          echo "CREATZ_KEYSTORE_PATH=$RUNNER_TEMP/creatz-upload.jks" >> "$GITHUB_ENV"
+          echo "CREATZ_KEYSTORE_PASSWORD=$CREATZ_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "CREATZ_KEY_ALIAS=$CREATZ_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "CREATZ_KEY_PASSWORD=$CREATZ_KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Build update-compatible APK
         run: gradle --stacktrace :app:assembleDebug
       - name: Verify APK exists
         run: test -s app/build/outputs/apk/debug/app-debug.apk
@@ -33,3 +53,4 @@ jobs:
         with:
           name: CREATZ-demo-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
