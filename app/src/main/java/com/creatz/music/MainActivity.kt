@@ -269,6 +269,7 @@ private fun CREATZMainContent() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var opened by remember { mutableIntStateOf(-1) }
     var pendingDeleteProject by remember { mutableIntStateOf(-1) }
+    var infoProjectIndex by remember { mutableIntStateOf(-1) }
     var selectedTrack by remember { mutableIntStateOf(-1) }
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
@@ -1233,7 +1234,51 @@ private fun CREATZMainContent() {
                                     project,
                                     i,
                                     onClick = { opened = i; selectedTrack = -1; searchQuery = "" },
-                                    onLongClick = { pendingDeleteProject = i }
+                                    onLongClick = { infoProjectIndex = i }
+                                )
+                            }
+                            val projectInfo = projects.getOrNull(infoProjectIndex)
+                            if (projectInfo != null) {
+                                AlertDialog(
+                                    onDismissRequest = { infoProjectIndex = -1 },
+                                    title = { Text("Project info") },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                CoverArt(projectInfo.coverUri, Modifier.size(68.dp))
+                                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                                    Text(projectInfo.name, fontWeight = FontWeight.Bold)
+                                                    Text(projectInfo.kind, color = accent, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            Text("Genre  ·  ${projectInfo.genre.ifBlank { "Not set" }}")
+                                            Text("Stage  ·  ${projectInfo.stage}")
+                                            Text("Tracks  ·  ${projectInfo.songs.size}")
+                                            Text("Demos  ·  ${projectInfo.songs.sumOf { it.demos.size }}")
+                                            if (projectInfo.concept.isNotBlank()) {
+                                                Text("Concept", fontWeight = FontWeight.SemiBold)
+                                                Text(projectInfo.concept, color = muted)
+                                            }
+                                            if (projectInfo.songs.isNotEmpty()) {
+                                                Text("Tracklist", fontWeight = FontWeight.SemiBold)
+                                                projectInfo.songs.forEachIndexed { index, song ->
+                                                    Text("${index + 1}. ${song.name}  ·  ${song.status}", color = muted)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            pendingDeleteProject = infoProjectIndex
+                                            infoProjectIndex = -1
+                                        }) { Text("Delete project", color = Color(0xFFFF7A7A)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { infoProjectIndex = -1 }) { Text("Close") }
+                                    },
+                                    containerColor = card,
+                                    titleContentColor = Color.White,
+                                    textContentColor = Color.White
                                 )
                             }
                             val projectPendingDeletion = projects.getOrNull(pendingDeleteProject)
