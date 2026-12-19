@@ -195,6 +195,18 @@ fun CREATZ() {
     var analysisBusy by remember { mutableStateOf(false) }
     var analysisResult by remember { mutableStateOf<AudioAnalysisResult?>(null) }
     var analysisError by remember { mutableStateOf<String?>(null) }
+    var showMetadataEditor by remember { mutableStateOf(false) }
+    var metadataEditingUri by remember { mutableStateOf<String?>(null) }
+    var metadataBusy by remember { mutableStateOf(false) }
+    var metadataError by remember { mutableStateOf<String?>(null) }
+    var metadataTitle by remember { mutableStateOf("") }
+    var metadataArtist by remember { mutableStateOf("") }
+    var metadataAlbum by remember { mutableStateOf("") }
+    var metadataGenre by remember { mutableStateOf("") }
+    var metadataYear by remember { mutableStateOf("") }
+    var metadataTrack by remember { mutableStateOf("") }
+    var pendingMetadataFile by remember { mutableStateOf<File?>(null) }
+    var pendingMetadataUri by remember { mutableStateOf<String?>(null) }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -247,6 +259,29 @@ fun CREATZ() {
                 analysisBusy = false
                 result.onSuccess { analysisResult = it }
                     .onFailure { analysisError = it.message ?: "Could not analyze this audio file." }
+            }
+        }
+    }
+
+    fun startMetadataEdit(uri: String) {
+        metadataEditingUri = uri
+        showMetadataEditor = true
+        metadataBusy = true
+        metadataError = null
+        backupExecutor.execute {
+            val result = runCatching { Mp3MetadataEditor.read(ctx, Uri.parse(uri)) }
+            mainHandler.post {
+                metadataBusy = false
+                result.onSuccess {
+                    metadataTitle = it.title
+                    metadataArtist = it.artist
+                    metadataAlbum = it.album
+                    metadataGenre = it.genre
+                    metadataYear = it.year
+                    metadataTrack = it.track
+                }.onFailure {
+                    metadataError = it.message ?: "Could not read MP3 metadata."
+                }
             }
         }
     }
@@ -440,6 +475,45 @@ fun CREATZ() {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             projects = projects.toMutableList().also { list -> list[albumIndex] = list[albumIndex].copy(coverUri = uri.toString()) }
             save()
+        }
+    }
+
+    val metadataSaveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/mpeg")
+    ) { destination: Uri? ->
+        val tempFile = pendingMetadataFile
+        val sourceUri = pendingMetadataUri
+        if (destination != null && tempFile != null && sourceUri != null) {
+            metadataBusy = true
+            backupExecutor.execute {
+                val result = runCatching {
+                    ctx.contentResolver.openOutputStream(destination, "w")?.use { output ->
+                        tempFile.inputStream().buffered().use { input -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("Could not create the edited MP3 file.")
+                }
+                mainHandler.post {
+                    metadataBusy = false
+                    result.onSuccess {
+                        runCatching {
+                            ctx.contentResolver.takePersistableUriPermission(
+                                destination, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                        updateDemo(sourceUri) { it.copy(uri = destination.toString()) }
+                        showMetadataEditor = false
+                        metadataError = null
+                    }.onFailure {
+                        metadataError = "Could not save the edited copy: ${it.message ?: "unknown error"}"
+                    }
+                    tempFile.delete()
+                    pendingMetadataFile = null
+                    pendingMetadataUri = null
+                }
+            }
+        } else {
+            tempFile?.delete()
+            pendingMetadataFile = null
+            pendingMetadataUri = null
         }
     }
 
@@ -756,6 +830,10 @@ fun CREATZ() {
                                     Icon(Icons.Default.GraphicEq, null, modifier = Modifier.size(16.dp))
                                     Text(" Detect key & BPM")
                                 }
+                                TextButton(onClick = { startMetadataEdit(demo.uri) }) {
+                                    Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
+                                    Text(" Edit file tags")
+                                }
                             }
                             if (demo.note.isNotBlank()) Text(demo.note, color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp, top = 4.dp))
@@ -873,6 +951,67 @@ fun CREATZ() {
                         onClick = { analyzingUri = null },
                         enabled = !analysisBusy
                     ) { Text("Close") }
+                }
+            )
+        }
+        if (showMetadataEditor) {
+            AlertDialog(
+                onDismissRequest = { if (!metadataBusy) showMetadataEditor = false },
+                title = { Text("MP3 Metadata Editor") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Edit the embedded ID3 tags. CREATZ saves a new MP3 copy and keeps the original file unchanged.",
+                            color = muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (metadataBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        metadataError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
+                        OutlinedTextField(metadataTitle, { metadataTitle = it }, label = { Text("Title") }, singleLine = true, enabled = !metadataBusy && metadataError == null)
+                        OutlinedTextField(metadataArtist, { metadataArtist = it }, label = { Text("Artist") }, singleLine = true, enabled = !metadataBusy && metadataError == null)
+                        OutlinedTextField(metadataAlbum, { metadataAlbum = it }, label = { Text("Album") }, singleLine = true, enabled = !metadataBusy && metadataError == null)
+                        OutlinedTextField(metadataGenre, { metadataGenre = it }, label = { Text("Genre") }, singleLine = true, enabled = !metadataBusy && metadataError == null)
+                        OutlinedTextField(metadataYear, { metadataYear = it }, label = { Text("Year") }, singleLine = true, enabled = !metadataBusy && metadataError == null)
+                        OutlinedTextField(metadataTrack, { metadataTrack = it }, label = { Text("Track number") }, singleLine = true, enabled = !metadataBusy && metadataError == null)
+                        Text("First release supports MP3 files with ID3 tags. Other audio formats are not modified.", color = muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !metadataBusy && metadataError == null && metadataEditingUri != null,
+                        onClick = {
+                            val source = metadataEditingUri
+                            if (source != null) {
+                                metadataBusy = true
+                                backupExecutor.execute {
+                                    val output = File.createTempFile("creatz_edited_", ".mp3", ctx.cacheDir)
+                                    val result = runCatching {
+                                        Mp3MetadataEditor.writeCopy(
+                                            ctx, Uri.parse(source), output,
+                                            Mp3Metadata(metadataTitle, metadataArtist, metadataAlbum, metadataGenre, metadataYear, metadataTrack)
+                                        )
+                                    }
+                                    mainHandler.post {
+                                        result.onSuccess {
+                                            pendingMetadataFile = output
+                                            pendingMetadataUri = source
+                                            metadataSaveLauncher.launch("CREATZ_edited.mp3")
+                                        }.onFailure {
+                                            metadataBusy = false
+                                            output.delete()
+                                            metadataError = "Metadata edit failed: ${it.message ?: "unknown error"}"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    ) { Text("Save edited copy") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { if (!metadataBusy) showMetadataEditor = false }) { Text("Cancel") }
                 }
             )
         }
