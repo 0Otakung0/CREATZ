@@ -26,7 +26,7 @@ class AudioAnalyzerTest {
             }
         }
         assertEquals(expectedBin, peakBin)
-        assertEquals(size / 2.0, peakEnergy, 0.001)
+        assertEquals(size.toDouble() * size / 4.0, peakEnergy, 0.001)
     }
 
     @Test
