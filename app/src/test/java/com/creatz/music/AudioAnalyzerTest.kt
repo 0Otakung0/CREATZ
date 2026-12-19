@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
-import kotlin.math.sin
+import kotlin.math.sin\nimport kotlin.math.pow
 
 class AudioAnalyzerTest {
     @Test
@@ -58,6 +58,46 @@ class AudioAnalyzerTest {
         val samples = clickTrack(expectedBpm, seconds = 16)
         val detected = AudioAnalyzer.detectBpm(samples).first
         assertTrue("Expected about $expectedBpm BPM but detected $detected", kotlin.math.abs(expectedBpm - detected) <= 3)
+    }
+
+    @Test
+    fun keyDetectorRecognizesMajorProgressionWithPositiveTuningOffset() {
+        val result = AudioAnalyzer.detectKey(chordProgression(minor = false, tuningCents = 30))
+        assertEquals("Expected C major root", 0, result.first)
+        assertTrue("Expected major mode but detected minor", result.second)
+    }
+
+    @Test
+    fun keyDetectorRecognizesMinorProgressionWithNegativeTuningOffset() {
+        val result = AudioAnalyzer.detectKey(chordProgression(minor = true, tuningCents = -30))
+        assertEquals("Expected A minor root", 9, result.first)
+        assertTrue("Expected minor mode but detected major", !result.second)
+    }
+
+    private fun chordProgression(minor: Boolean, tuningCents: Double): FloatArray {
+        val sampleRate = 11025
+        val secondsPerChord = 3
+        val samples = FloatArray(sampleRate * secondsPerChord * 4)
+        val chords = if (minor) {
+            arrayOf(intArrayOf(9, 0, 4), intArrayOf(2, 5, 9), intArrayOf(4, 7, 11), intArrayOf(9, 0, 4))
+        } else {
+            arrayOf(intArrayOf(0, 4, 7), intArrayOf(5, 9, 0), intArrayOf(7, 11, 2), intArrayOf(0, 4, 7))
+        }
+        val tuningRatio = 2.0.pow(tuningCents / 1200.0)
+        for (sample in samples.indices) {
+            val chordIndex = (sample / (sampleRate * secondsPerChord)).coerceAtMost(3)
+            val time = sample.toDouble() / sampleRate
+            var value = 0.0
+            for (semitone in chords[chordIndex]) {
+                val midi = 48 + semitone
+                val fundamental = 440.0 * 2.0.pow((midi - 69) / 12.0) * tuningRatio
+                for (harmonic in 1..4) {
+                    value += sin(2.0 * PI * fundamental * harmonic * time) / (harmonic * harmonic)
+                }
+            }
+            samples[sample] = (value * 0.12).toFloat()
+        }
+        return samples
     }
 
     private fun clickTrack(bpm: Int, seconds: Int): FloatArray {
