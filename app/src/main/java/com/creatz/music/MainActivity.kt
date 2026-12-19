@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -432,6 +433,10 @@ fun CREATZ() {
     var backupBusy by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showEditz by remember { mutableStateOf(false) }
+    var editReleaseName by remember { mutableStateOf("") }
+    var editReleaseGenre by remember { mutableStateOf("") }
+    var editReleaseDescription by remember { mutableStateOf("") }
 
     DisposableEffect(backupExecutor) {
         onDispose { backupExecutor.shutdown() }
@@ -608,7 +613,7 @@ fun CREATZ() {
         }
     }
 
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         val albumIndex = opened
         if (uri != null && albumIndex in projects.indices) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -872,12 +877,14 @@ fun CREATZ() {
                                 Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Text("${p.kind}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}", color = muted, modifier = Modifier.padding(top = 6.dp))
                             }
-                        }
-                        OutlinedButton(onClick = { coverPicker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                            Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text(if (p.coverUri.isBlank()) "Add album artwork" else "Change album artwork")
+                            TextButton(onClick = {
+                                editReleaseName = p.name
+                                editReleaseGenre = p.genre
+                                editReleaseDescription = p.concept
+                                showEditz = true
+                            }) { Text("Editz", color = accent, fontWeight = FontWeight.Bold) }
                         }
                         Spacer(Modifier.height(12.dp))
-                        if (p.concept.isNotBlank()) Text(p.concept, color = muted, modifier = Modifier.padding(top = 12.dp, bottom = 12.dp))
                         Heading("Moodboard")
                         OutlinedTextField(
                             value = moodboardText,
@@ -1143,34 +1150,18 @@ fun CREATZ() {
                         if (playbackMessage != null) Text(playbackMessage!!, color = accent, style = MaterialTheme.typography.bodySmall)
                     }
                     3 -> {
-                        Text("Your library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("A home for the details behind the music.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
-                        Heading("Data management")
-                        Text("Keep a portable copy of your albums, lyrics, notes and demo audio.", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 12.dp))
-                        Button(
-                            onClick = { backupLauncher.launch("CREATZ-Backup-${System.currentTimeMillis()}.zip") },
-                            enabled = !backupBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Archive, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Create full backup")
+                        Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("Finished releases, ready for the world.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        val completedReleases = projects.withIndex().filter { (_, release) ->
+                            release.songs.isNotEmpty() && release.songs.all { it.status.equals("Mastered", ignoreCase = true) }
                         }
-                        OutlinedButton(
-                            onClick = { showRestoreConfirm = true },
-                            enabled = !backupBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Restore, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Restore from backup")
+                        if (completedReleases.isEmpty()) {
+                            Placeholder("No finished releases yet", "When every track in an album or single reaches Mastered, it will appear here.")
+                        } else {
+                            completedReleases.forEach { (releaseIndex, release) ->
+                                ProjectRow(release, releaseIndex) { opened = releaseIndex; page = 1 }
+                            }
                         }
-                        if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                        if (backupMessage != null) Text(backupMessage!!, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 16.dp))
-                        Heading("Creative tools")
-                        Placeholder("Lyrics & notes", "Keep writing, stories and production notes together.")
-                        Placeholder("Moodboard", "Collect the visual direction for your next project.")
-                        Placeholder("Archive", "Completed ideas can live here.")
                     }
                     4 -> {
                         Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -1198,11 +1189,26 @@ fun CREATZ() {
                         Heading("Storage & backup")
                         Placeholder("Your files stay yours",
                             "Key & BPM analysis does not modify original audio. Metadata editing creates a separate edited MP3 copy.")
-                        OutlinedButton(onClick = { page = 3; opened = -1 }, modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { backupLauncher.launch("CREATZ-Backup-${System.currentTimeMillis()}.zip") },
+                            enabled = !backupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Icon(Icons.Default.Archive, null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Open backup & restore")
+                            Text("Create full backup")
                         }
+                        OutlinedButton(
+                            onClick = { showRestoreConfirm = true },
+                            enabled = !backupBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Restore, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Restore from backup")
+                        }
+                        if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        backupMessage?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp)) }
                         Spacer(Modifier.height(12.dp))
                         Heading("About")
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).padding(16.dp)) {
@@ -1215,6 +1221,45 @@ fun CREATZ() {
                     }
                 }
             }
+        }
+        if (showEditz && opened in projects.indices) {
+            val release = projects[opened]
+            AlertDialog(
+                onDismissRequest = { showEditz = false },
+                title = { Text("Edit release · Editz") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
+                        OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
+                        OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
+                        OutlinedButton(
+                            onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Image, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (release.coverUri.isBlank()) "Add album artwork" else "Change album artwork")
+                        }
+                        Text("Choose an image from your device's photo library.", color = muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (opened in projects.indices && editReleaseName.isNotBlank()) {
+                            projects = projects.toMutableList().also { list ->
+                                list[opened] = list[opened].copy(
+                                    name = editReleaseName.trim(),
+                                    genre = editReleaseGenre.trim(),
+                                    concept = editReleaseDescription.trim()
+                                )
+                            }
+                            save()
+                        }
+                        showEditz = false
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { showEditz = false }) { Text("Cancel") } }
+            )
         }
         if (showRestoreConfirm) {
             AlertDialog(
