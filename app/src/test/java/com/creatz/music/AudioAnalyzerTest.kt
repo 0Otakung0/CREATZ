@@ -262,6 +262,47 @@ class ProjectIdentityMigrationTest {
     }
 
     @Test
+    fun normalizationReplacesNullAndDuplicateIdsAndKeepsThemStable() {
+        val json = """[
+            {
+                "id":null,"name":"One","genre":"","concept":"",
+                "songs":[
+                    {"id":null,"name":"Verse","demos":[
+                        {"id":null,"name":"Demo A","uri":"content://audio/1"},
+                        {"id":"duplicate-demo","name":"Demo B","uri":"content://audio/2"}
+                    ]},
+                    {"id":"duplicate-song","name":"Chorus"}
+                ]
+            },
+            {
+                "id":"project-one","name":"Two","genre":"","concept":"",
+                "songs":[
+                    {"id":"duplicate-song","name":"Bridge","demos":[
+                        {"id":"duplicate-demo","name":"Demo C","uri":"content://audio/3"}
+                    ]}
+                ]
+            }
+        ]"""
+
+        val normalized = ensureStableProjectIds(json)
+        val projects = parseProjects(normalized)
+        val songs = projects.flatMap { it.songs }
+        val demos = songs.flatMap { it.demos }
+
+        assertEquals(projects.size, projects.map { it.id }.distinct().size)
+        assertEquals(songs.size, songs.map { it.id }.distinct().size)
+        assertEquals(demos.size, demos.map { it.id }.distinct().size)
+        assertTrue(projects.all { it.id.isNotBlank() && it.id != "null" })
+        assertTrue(songs.all { it.id.isNotBlank() && it.id != "null" })
+        assertTrue(demos.all { it.id.isNotBlank() && it.id != "null" })
+
+        val normalizedAgain = parseProjects(ensureStableProjectIds(normalized))
+        assertEquals(projects.map { it.id }, normalizedAgain.map { it.id })
+        assertEquals(songs.map { it.id }, normalizedAgain.flatMap { it.songs }.map { it.id })
+        assertEquals(demos.map { it.id }, normalizedAgain.flatMap { it.songs }.flatMap { it.demos }.map { it.id })
+    }
+
+    @Test
     fun existingIdsArePreservedWhenParsingAndSerializing() {
         val json = """[{
             "id":"project-1","name":"Album","genre":"","concept":"",
