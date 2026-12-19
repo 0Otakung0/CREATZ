@@ -888,7 +888,7 @@ private fun CREATZMainContent() {
                     }
                     NavigationBar(containerColor = card) {
                     listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
-                        val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 3; else -> 4 }
+                        val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
                         val icon = when (i) {
                             0 -> Icons.Default.Home
                             1 -> Icons.Default.Album
@@ -993,7 +993,7 @@ private fun CREATZMainContent() {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.LibraryMusic, null, tint = accent, modifier = Modifier.size(30.dp))
                                     Text("Your first idea belongs here", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                    Text("Create an Album or Single above. Your projects and demos will stay organized in Demo Library.",
+                                    Text("Create an Album or Single above. Your projects and demos will stay organized in Library.",
                                         color = muted, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -1001,7 +1001,7 @@ private fun CREATZMainContent() {
                         projects.take(3).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Demo Library")
+                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
                         }
                         Spacer(Modifier.height(16.dp))
                     }
@@ -1056,12 +1056,12 @@ private fun CREATZMainContent() {
                             }
                         }
                         TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
-                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Go to Demo Library")
+                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
                         }
                     }
                     2 -> {
                         if (opened !in projects.indices) {
-                            Text("Demo Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             Text("All your projects, from first idea to final version.", color = muted,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
                             Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1088,7 +1088,7 @@ private fun CREATZMainContent() {
                                                 .any { it.contains(query, ignoreCase = true) }
                                         })
                             }
-                            if (projects.isEmpty()) Placeholder("Your Demo Library is empty", "Create an Album or Single in CREATZ. It will appear here automatically.")
+                            if (projects.isEmpty()) Placeholder("Your Library is empty", "Create an Album or Single in CREATZ. Every project will appear here automatically.")
                             else if (filteredProjects.isEmpty()) Placeholder("No matching projects", "Try another title, track name or concept.")
                             filteredProjects.forEach { (i, project) ->
                                 ProjectRow(project, i) { opened = i; selectedTrack = -1; searchQuery = "" }
@@ -1285,20 +1285,6 @@ private fun CREATZMainContent() {
                                         Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add track")
                                     }
                                 }
-                            }
-                        }
-                    }
-                    3 -> {
-                        Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Finished releases, ready for the world.", color = muted, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
-                        val completedReleases = projects.withIndex().filter { (_, release) ->
-                            release.kind == "Album" && release.stage.equals("Completed", ignoreCase = true)
-                        }
-                        if (completedReleases.isEmpty()) {
-                            Placeholder("No finished albums yet", "Set an album stage to Completed in Editz and it will appear here.")
-                        } else {
-                            completedReleases.forEach { (releaseIndex, release) ->
-                                ProjectRow(release, releaseIndex) { opened = releaseIndex; selectedTrack = -1; page = 2 }
                             }
                         }
                     }
