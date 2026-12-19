@@ -272,6 +272,9 @@ private fun CREATZMainContent() {
     var albumName by remember { mutableStateOf("") }
     var genre by remember { mutableStateOf("Alternative R&B") }
     var concept by remember { mutableStateOf("") }
+    var newProjectCoverUri by remember { mutableStateOf("") }
+    var newProjectCoverBusy by remember { mutableStateOf(false) }
+    var newProjectCoverError by remember { mutableStateOf<String?>(null) }
     var songName by remember { mutableStateOf("") }
     var player by remember { mutableStateOf<MediaController?>(null) }
     var playingUri by remember { mutableStateOf<String?>(null) }
@@ -742,6 +745,47 @@ private fun CREATZMainContent() {
                         }
                     }.onFailure { error ->
                         coverImportError = error.message ?: "The selected artwork could not be imported."
+                    }
+                }
+            }
+        }
+    }
+
+    val newProjectCoverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null && !newProjectCoverBusy) {
+            newProjectCoverBusy = true
+            newProjectCoverError = null
+            backupExecutor.execute {
+                val imported = runCatching {
+                    val mimeType = ctx.contentResolver.getType(uri).orEmpty().lowercase()
+                    if (!mimeType.startsWith("image/")) throw IllegalArgumentException("Please choose an image file.")
+                    val extension = when (mimeType) {
+                        "image/jpeg", "image/jpg" -> "jpg"
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> "img"
+                    }
+                    val directory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
+                    val temporary = File.createTempFile("new_cover_", ".$extension", directory)
+                    try {
+                        ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            temporary.outputStream().buffered().use { output -> input.copyTo(output, 16 * 1024) }
+                        } ?: throw IllegalStateException("The selected image could not be opened.")
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(temporary.absolutePath, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("The selected file is not a readable image.")
+                        val destination = File(directory, "cover_\${System.currentTimeMillis()}_\${temporary.nameWithoutExtension}.$extension")
+                        if (!temporary.renameTo(destination)) throw IllegalStateException("The image could not be saved to CREATZ storage.")
+                        Uri.fromFile(destination).toString()
+                    } catch (error: Exception) {
+                        temporary.delete()
+                        throw error
+                    }
+                }
+                mainHandler.post {
+                    newProjectCoverBusy = false
+                    imported.onSuccess { newProjectCoverUri = it }.onFailure {
+                        newProjectCoverError = it.message ?: "The selected artwork could not be imported."
                     }
                 }
             }
@@ -1879,24 +1923,38 @@ private fun CREATZMainContent() {
                         }
                         OutlinedTextField(genre, { genre = it }, label = { Text("Genre") }, singleLine = true)
                         OutlinedTextField(concept, { concept = it }, label = { Text(if (projectKind == "Single") "Release notes (optional)" else "Album concept") }, minLines = 2)
+                        OutlinedButton(
+                            onClick = { newProjectCoverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            enabled = !newProjectCoverBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Image, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (newProjectCoverUri.isBlank()) "Add album artwork (optional)" else "Change album artwork")
+                        }
+                        if (newProjectCoverUri.isNotBlank()) CoverArt(newProjectCoverUri, Modifier.size(88.dp))
+                        if (newProjectCoverBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        newProjectCoverError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !newProjectCoverBusy, onClick = {
                         if (albumName.isNotBlank()) {
                             val title = albumName.trim()
                             val created = if (projectKind == "Single") {
                                 Project(title, genre.trim(), concept.trim(),
                                     songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
-                                    kind = "Single")
+                                    coverUri = newProjectCoverUri, kind = "Single")
                             } else {
-                                Project(title, genre.trim(), concept.trim(), kind = "Album")
+                                Project(title, genre.trim(), concept.trim(), coverUri = newProjectCoverUri, kind = "Album")
                             }
                             projects = projects + created
                             save()
                             albumName = ""
                             singleTrackName = ""
                             concept = ""
+                            newProjectCoverUri = ""
+                            newProjectCoverError = null
                             showDialog = false
                             page = 2
                             opened = -1
