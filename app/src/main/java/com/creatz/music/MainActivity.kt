@@ -111,7 +111,8 @@ data class Song(
 )
 private data class ProjectLoadResult(
     val projects: List<Project>,
-    val isCorrupt: Boolean
+    val isCorrupt: Boolean,
+    val rawJson: String
 )
 
 data class Project(
@@ -300,7 +301,7 @@ private fun CREATZMainContent() {
             // Preserve the original bytes before showing an empty recovery view.
             prefs.edit().putString("projects_corrupt_backup", raw).apply()
         }
-        ProjectLoadResult(parsed.getOrDefault(emptyList()), parsed.isFailure)
+        ProjectLoadResult(parsed.getOrDefault(emptyList()), parsed.isFailure, raw)
     }
     var projectDataCorrupt by remember { mutableStateOf(projectLoad.isCorrupt) }
     var projects by remember { mutableStateOf(projectLoad.projects) }
@@ -381,6 +382,27 @@ private fun CREATZMainContent() {
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var corruptExportStatus by remember { mutableStateOf<String?>(null) }
+    val exportCorruptDataLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { destination ->
+        if (destination != null && projectDataCorrupt) {
+            backupExecutor.execute {
+                val result = runCatching {
+                    val output = ctx.contentResolver.openOutputStream(destination)
+                        ?: error("Could not open the selected destination.")
+                    output.use { it.write(projectLoad.rawJson.toByteArray(Charsets.UTF_8)) }
+                }
+                mainHandler.post {
+                    corruptExportStatus = if (result.isSuccess) {
+                        "Recovery copy exported successfully."
+                    } else {
+                        "Could not export recovery copy. Please try another location."
+                    }
+                }
+            }
+        }
+    }
 
     val controllerFuture = remember(ctx) {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
@@ -1244,10 +1266,24 @@ private fun CREATZMainContent() {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Project data needs recovery", color = Color.White, fontWeight = FontWeight.Bold)
                             Text(
-                                "CREATZ found unreadable project data and preserved the original data. Editing and saving are paused to prevent overwriting it. Restore a backup from Settings to recover your work.",
+                                "CREATZ found unreadable project data and preserved the original data. Saving is paused to prevent overwriting it. Export a recovery copy before trying to restore a backup.",
                                 color = Color(0xFFFFE0B2),
                                 style = MaterialTheme.typography.bodySmall
                             )
+                            Button(
+                                onClick = {
+                                    corruptExportStatus = null
+                                    exportCorruptDataLauncher.launch("CREATZ-project-recovery.json")
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent)
+                            ) {
+                                Icon(Icons.Default.FileDownload, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Export recovery copy")
+                            }
+                            corruptExportStatus?.let {
+                                Text(it, color = Color.White, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
