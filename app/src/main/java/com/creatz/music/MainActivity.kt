@@ -722,7 +722,7 @@ private fun CREATZMainContent() {
                         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                             throw IllegalArgumentException("The selected file is not a readable image.")
                         }
-                        val destination = File(directory, "cover_\${System.currentTimeMillis()}_\${temporary.nameWithoutExtension}.$extension")
+                        val destination = File(directory, "cover_${System.currentTimeMillis()}_${temporary.nameWithoutExtension}.$extension")
                         if (!temporary.renameTo(destination)) {
                             throw IllegalStateException("The image could not be saved to CREATZ storage.")
                         }
