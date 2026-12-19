@@ -893,7 +893,6 @@ private fun CREATZMainContent() {
                             0 -> Icons.Default.Home
                             1 -> Icons.Default.Album
                             2 -> Icons.Default.LibraryMusic
-                            3 -> Icons.Default.LibraryMusic
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
