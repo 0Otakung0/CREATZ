@@ -381,12 +381,12 @@ private fun CREATZMainContent() {
         if (normalizationSavePending && !projectDataCorrupt) {
             val snapshot = serializeProjects(projects)
             var saved = false
-            repeat(3) {
+            for (attempt in 0 until 3) {
                 saved = withContext(Dispatchers.IO) {
                     prefs.edit().putString("projects", snapshot).commit()
                 }
-                if (saved) return@repeat
-                delay(500)
+                if (saved) break
+                if (attempt < 2) delay(500)
             }
             normalizationSavePending = !saved
             normalizationSaveError = !saved
