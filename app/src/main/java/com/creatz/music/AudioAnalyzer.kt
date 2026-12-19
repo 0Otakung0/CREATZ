@@ -65,7 +65,7 @@ object AudioAnalyzer {
                 var inputDone = false; var outputDone = false
                 var sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                var phase = 0L
+                val resampler = StreamingResampler(TARGET_RATE)
                 while (!outputDone) {
                     if (!inputDone) {
                         val inputIndex = codec.dequeueInputBuffer(10000)
@@ -102,10 +102,8 @@ object AudioAnalyzer {
                                 while (buffer.remaining() >= 2 * channels) {
                                     var sum = 0f
                                     repeat(channels) { sum += buffer.short.toFloat() / 32768f }
-                                    phase += TARGET_RATE.toLong()
-                                    while (phase >= sourceRate) {
-                                        mono[written++] = sum / channels
-                                        phase -= sourceRate.toLong()
+                                    resampler.push(sum / channels, sourceRate) { sample ->
+                                        mono[written++] = sample
                                     }
                                 }
                                 if (written > 0) {
