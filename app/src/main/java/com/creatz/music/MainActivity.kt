@@ -3,6 +3,10 @@ package com.creatz.music
 import android.content.Intent
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
@@ -55,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,6 +142,7 @@ internal fun backupArtworkExtension(displayName: String?, mimeType: String?): St
         "image/jpeg", "image/jpg" -> return "jpg"
         "image/png" -> return "png"
         "image/webp" -> return "webp"
+        "image/gif" -> return "gif"
     }
     val filenameExtension = displayName?.substringAfterLast('.', "")?.lowercase()
     return filenameExtension?.takeIf { it in setOf("jpg", "jpeg", "png", "webp") } ?: "img"
@@ -1020,13 +1026,14 @@ private fun CREATZMainContent() {
             backupExecutor.execute {
                 val imported = runCatching {
                     val mimeType = ctx.contentResolver.getType(uri).orEmpty().lowercase()
-                    if (mimeType !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) {
-                        throw IllegalArgumentException("Choose a JPG, PNG, or WebP image. Animated formats are not supported yet.")
+                    if (mimeType !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif")) {
+                        throw IllegalArgumentException("Choose a JPG, PNG, WebP, or GIF image.")
                     }
                     val extension = when (mimeType) {
                         "image/jpeg", "image/jpg" -> "jpg"
                         "image/png" -> "png"
                         "image/webp" -> "webp"
+                        "image/gif" -> "gif"
                         else -> "img"
                     }
                     val directory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
@@ -1088,7 +1095,7 @@ private fun CREATZMainContent() {
             backupExecutor.execute {
                 val imported = runCatching {
                     val mimeType = ctx.contentResolver.getType(uri).orEmpty().lowercase()
-                    if (mimeType !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) throw IllegalArgumentException("Choose a JPG, PNG, or WebP image. Animated formats are not supported yet.")
+                    if (mimeType !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif")) throw IllegalArgumentException("Choose a JPG, PNG, WebP, or GIF image.")
                     val extension = when (mimeType) {
                         "image/jpeg", "image/jpg" -> "jpg"
                         "image/png" -> "png"
@@ -1690,7 +1697,7 @@ private fun CREATZMainContent() {
                                     modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    CoverArt(project.coverUri, Modifier.size(104.dp))
+                                    CoverArt(project.coverUri, Modifier.size(104.dp), animate = true)
                                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                         Text("NOW WORKING ON", color = accent, style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -1796,7 +1803,7 @@ private fun CREATZMainContent() {
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        CoverArt(project.coverUri, Modifier.size(148.dp))
+                                        CoverArt(project.coverUri, Modifier.size(148.dp), animate = true)
                                         Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                             Text(project.kind.uppercase(), color = accent,
                                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
@@ -2148,7 +2155,7 @@ private fun CREATZMainContent() {
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (current.first.coverUri.isNotBlank()) {
-                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize())
+                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize(), animate = true)
                                     } else {
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
@@ -2681,7 +2688,7 @@ private fun CREATZMainContent() {
                         }
                         if (newProjectCoverUri.isNotBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CoverArt(newProjectCoverUri, Modifier.size(88.dp))
+                                CoverArt(newProjectCoverUri, Modifier.size(88.dp), animate = true)
                                 TextButton(onClick = {
                                     deleteManagedCover(ctx, newProjectCoverUri)
                                     newProjectCoverUri = ""
@@ -2853,31 +2860,68 @@ private fun Placeholder(title: String, body: String) {
 }
 
 @Composable
-private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
+private fun CoverArt(uri: String, modifier: Modifier = Modifier, animate: Boolean = false) {
     val context = LocalContext.current
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) {
-            if (uri.isBlank()) null else runCatching {
-                val parsed = Uri.parse(uri)
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    null
-                } else {
-                    var sampleSize = 1
-                    while (bounds.outWidth / sampleSize > 1024 || bounds.outHeight / sampleSize > 1024) {
-                        sampleSize *= 2
+    val animatedDrawable by produceState<android.graphics.drawable.Drawable?>(initialValue = null, uri, animate) {
+        value = if (animate && Build.VERSION.SDK_INT >= 28 && uri.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uri))
+                    ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                        val longestSide = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
+                        val scale = minOf(1f, 1024f / longestSide)
+                        decoder.setTargetSize(
+                            (info.size.width * scale).toInt().coerceAtLeast(1),
+                            (info.size.height * scale).toInt().coerceAtLeast(1)
+                        )
                     }
-                    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                    context.contentResolver.openInputStream(parsed)?.use {
-                        BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
+                }.getOrNull()
+            }
+        } else null
+    }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, uri, animate, animatedDrawable) {
+        value = if (animate && Build.VERSION.SDK_INT >= 28 && animatedDrawable != null) null else {
+            withContext(Dispatchers.IO) {
+                if (uri.isBlank()) null else runCatching {
+                    val parsed = Uri.parse(uri)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        null
+                    } else {
+                        var sampleSize = 1
+                        while (bounds.outWidth / sampleSize > 1024 || bounds.outHeight / sampleSize > 1024) {
+                            sampleSize *= 2
+                        }
+                        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        context.contentResolver.openInputStream(parsed)?.use {
+                            BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
+                        }
                     }
-                }
-            }.getOrNull()
+                }.getOrNull()
+            }
         }
     }
+    val drawable = animatedDrawable as? AnimatedImageDrawable
+    DisposableEffect(drawable) {
+        drawable?.start()
+        onDispose { drawable?.stop() }
+    }
     Box(modifier.animateContentSize(tween(260)).background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) {
+        if (drawable != null) {
+            AndroidView(
+                factory = { viewContext ->
+                    ImageView(viewContext).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageDrawable(drawable)
+                    }
+                },
+                update = { imageView ->
+                    if (imageView.drawable !== drawable) imageView.setImageDrawable(drawable)
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (bitmap != null) {
             Image(bitmap!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         } else {
             Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
