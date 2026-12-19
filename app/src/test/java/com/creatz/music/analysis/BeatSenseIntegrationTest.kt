@@ -39,8 +39,8 @@ class BeatSenseIntegrationTest {
         val sourceRate = 48000
         val resampler = StreamingResampler(targetRate)
         var outputCount = 0
-        repeat(7) {
-            repeat(sourceRate / 7) { resampler.push(-0.25f, sourceRate) { outputCount++ } }
+        for (chunkSize in intArrayOf(1234, 10000, 20000, 16766)) {
+            repeat(chunkSize) { resampler.push(-0.25f, sourceRate) { outputCount++ } }
         }
         assertEquals(targetRate, outputCount)
     }
