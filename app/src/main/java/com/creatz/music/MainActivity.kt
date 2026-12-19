@@ -2881,7 +2881,7 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier, animate: Boolea
         } else null
     }
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, uri, animate, animatedDrawable) {
-        value = if (animate && Build.VERSION.SDK_INT >= 28 && animatedDrawable != null) null else {
+        value = if (animate && Build.VERSION.SDK_INT >= 28 && animatedDrawable is AnimatedImageDrawable) null else {
             withContext(Dispatchers.IO) {
                 if (uri.isBlank()) null else runCatching {
                     val parsed = Uri.parse(uri)
