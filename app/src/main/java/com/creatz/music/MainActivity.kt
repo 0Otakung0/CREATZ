@@ -451,8 +451,10 @@ private fun CREATZMainContent(
     val latestVisualizerBands = remember { FloatArray(32) }
     var visualizerFrame by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(playingUri) {
-        if (playingUri != null) {
+    LaunchedEffect(playingUri, selectedPlayerUri) {
+        // The animated halo is only visible in Now Playing; do not spend CPU updating it
+        // while audio continues in the background or the player sheet is closed.
+        if (playingUri != null && playingUri == selectedPlayerUri) {
             var previousFrameNanos = System.nanoTime()
             while (true) {
                 val frameNanos = System.nanoTime()
@@ -468,7 +470,7 @@ private fun CREATZMainContent(
                     )
                 }
                 visualizerFrame++
-                // Follow display refresh more closely than the previous 25 FPS polling loop.
+                // Use 50 FPS on low-memory devices and a display-paced cadence elsewhere.
                 delay(if (isLowRamDevice) 20 else 16)
             }
         } else {
