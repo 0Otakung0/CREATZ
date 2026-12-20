@@ -1609,7 +1609,8 @@ private fun CREATZMainContent(
                                 if (song.demos.isEmpty()) Placeholder("No demos yet", "Add an audio file to start building versions of this song.")
                                 song.demos.forEachIndexed { versionIndex, demo ->
                                     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                        .background(card, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                        .background(glassFill, RoundedCornerShape(16.dp))
+                                        .border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(14.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
                                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
