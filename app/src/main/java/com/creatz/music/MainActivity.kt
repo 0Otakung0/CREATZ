@@ -2063,6 +2063,30 @@ private fun CREATZMainContent(
                 onDismissRequest = { selectedPlayerUri = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
+                // Reuse drawing resources across frames to keep the edge visualizer allocation-light.
+                val edgePath = remember { androidx.compose.ui.graphics.Path() }
+                val activeEdgeBrush = remember {
+                    Brush.sweepGradient(
+                        listOf(
+                            accent.copy(alpha = 0.30f),
+                            violet.copy(alpha = 0.285f),
+                            Color(0xFFFF8AB5).copy(alpha = 0.30f),
+                            Color(0xFF9C8BFF).copy(alpha = 0.27f),
+                            accent.copy(alpha = 0.30f)
+                        )
+                    )
+                }
+                val idleEdgeBrush = remember {
+                    Brush.sweepGradient(
+                        listOf(
+                            accent.copy(alpha = 0.055f),
+                            violet.copy(alpha = 0.052f),
+                            Color(0xFFFF8AB5).copy(alpha = 0.055f),
+                            Color(0xFF9C8BFF).copy(alpha = 0.05f),
+                            accent.copy(alpha = 0.055f)
+                        )
+                    )
+                }
                 val playerDialogView = LocalView.current
                 SideEffect {
                     val window = (playerDialogView.parent as? DialogWindowProvider)?.window
@@ -2126,52 +2150,42 @@ private fun CREATZMainContent(
                         val edgeActive = playingUri != null && playingUri == selectedPlayerUri
                         val edgeInset = 5.dp.toPx()
                         val edgeTravel = 15.dp.toPx()
-                        val edgePoints = visualizerBars.indices.map { index ->
+                        edgePath.reset()
+                        visualizerBars.indices.forEach { index ->
                             val level = if (edgeActive) visualizerBars[index].coerceIn(0f, 1f) else 0f
                             val displacement = level * edgeTravel
+                            val pointX: Float
+                            val pointY: Float
                             when (index) {
                                 in 0..7 -> {
                                     val fraction = index / 7f
-                                    Offset(size.width * fraction, edgeInset + displacement)
+                                    pointX = size.width * fraction
+                                    pointY = edgeInset + displacement
                                 }
                                 in 8..15 -> {
                                     val fraction = (index - 8) / 7f
-                                    Offset(size.width - edgeInset - displacement, size.height * fraction)
+                                    pointX = size.width - edgeInset - displacement
+                                    pointY = size.height * fraction
                                 }
                                 in 16..23 -> {
                                     val fraction = (index - 16) / 7f
-                                    Offset(size.width * (1f - fraction), size.height - edgeInset - displacement)
+                                    pointX = size.width * (1f - fraction)
+                                    pointY = size.height - edgeInset - displacement
                                 }
                                 else -> {
                                     val fraction = (index - 24) / 7f
-                                    Offset(edgeInset + displacement, size.height * (1f - fraction))
+                                    pointX = edgeInset + displacement
+                                    pointY = size.height * (1f - fraction)
                                 }
                             }
+                            if (index == 0) edgePath.moveTo(pointX, pointY)
+                            else edgePath.lineTo(pointX, pointY)
                         }
-                        if (edgePoints.size >= 32) {
-                            val edgePath = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(edgePoints.first().x, edgePoints.first().y)
-                                edgePoints.drop(1).forEach { lineTo(it.x, it.y) }
-                                close()
-                            }
-                            val glowAlpha = if (edgeActive) 0.30f else 0.055f
-                            val edgeBrush = Brush.sweepGradient(
-                                listOf(
-                                    accent.copy(alpha = glowAlpha),
-                                    violet.copy(alpha = glowAlpha * 0.95f),
-                                    Color(0xFFFF8AB5).copy(alpha = glowAlpha),
-                                    Color(0xFF9C8BFF).copy(alpha = glowAlpha * 0.9f),
-                                    accent.copy(alpha = glowAlpha)
-                                )
-                            )
-                            drawPath(edgePath, edgeBrush, style = Stroke(width = 20.dp.toPx()))
-                            drawPath(edgePath, edgeBrush, style = Stroke(width = 5.dp.toPx()))
-                            drawPath(
-                                edgePath,
-                                edgeBrush,
-                                style = Stroke(width = 1.5.dp.toPx())
-                            )
-                        }
+                        edgePath.close()
+                        val edgeBrush = if (edgeActive) activeEdgeBrush else idleEdgeBrush
+                        drawPath(edgePath, edgeBrush, style = Stroke(width = 20.dp.toPx()))
+                        drawPath(edgePath, edgeBrush, style = Stroke(width = 5.dp.toPx()))
+                        drawPath(edgePath, edgeBrush, style = Stroke(width = 1.5.dp.toPx()))
                     }) {
                         current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
                             CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp))
