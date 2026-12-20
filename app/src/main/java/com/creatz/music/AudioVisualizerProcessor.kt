@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ln
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Immutable frequency-band snapshots consumed by the artwork glow. */
@@ -48,8 +49,8 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
     // Edge-based ranges can collapse to duplicate integer bins at low frequencies.
     private val bandForBin = IntArray(FFT_SIZE / 2) { index ->
         val bin = index + 1
-        (ln(bin.toDouble()) / ln((FFT_SIZE / 2.0)) * BAND_COUNT)
-            .toInt().coerceIn(0, BAND_COUNT - 1)
+        (ln(1.0 + bin) / ln(1.0 + FFT_SIZE / 2.0) * (BAND_COUNT - 1))
+            .roundToInt().coerceIn(0, BAND_COUNT - 1)
     }
     // Reused on the audio thread to avoid two short-lived arrays per FFT hop.
     private val bandSums = DoubleArray(BAND_COUNT)
