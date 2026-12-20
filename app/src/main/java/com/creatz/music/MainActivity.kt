@@ -509,31 +509,40 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
             return
         }
 
-        val details = projects.asSequence().flatMap { project ->
-            project.songs.asSequence().flatMap { song ->
-                song.demos.asSequence().map { demo -> Triple(project, song, demo) }
+        val queueDetails = projects.flatMap { project ->
+            project.songs.flatMap { song ->
+                song.demos.map { demo -> Triple(project, song, demo) }
             }
-        }.firstOrNull { it.third.uri == uri }
-
-        val metadataBuilder = MediaMetadata.Builder()
-            .setTitle(details?.third?.name ?: "CREATZ Demo")
-            .setDisplayTitle(details?.third?.name ?: "CREATZ Demo")
-            .setArtist(details?.first?.name ?: "CREATZ")
-            .setAlbumTitle(details?.first?.name ?: "CREATZ")
-            .setIsPlayable(true)
-        details?.first?.coverUri
-            ?.takeIf { it.isNotBlank() }
-            ?.let { coverUri ->
-                metadataBuilder.setArtworkUri(Uri.parse(coverUri))
+        }
+        val startIndex = queueDetails.indexOfFirst { it.third.uri == uri }
+        val queueItems = if (startIndex >= 0) {
+            queueDetails.map { (project, _, demo) ->
+                val metadataBuilder = MediaMetadata.Builder()
+                    .setTitle(demo.name)
+                    .setDisplayTitle(demo.name)
+                    .setArtist(project.name)
+                    .setAlbumTitle(project.name)
+                    .setIsPlayable(true)
+                project.coverUri.takeIf { it.isNotBlank() }?.let {
+                    metadataBuilder.setArtworkUri(Uri.parse(it))
+                }
+                MediaItem.Builder()
+                    .setUri(Uri.parse(demo.uri))
+                    .setMediaMetadata(metadataBuilder.build())
+                    .build()
             }
-        val metadata = metadataBuilder.build()
-        val item = MediaItem.Builder()
-            .setUri(Uri.parse(uri))
-            .setMediaMetadata(metadata)
-            .build()
+        } else {
+            val externalMetadata = MediaMetadata.Builder()
+                .setTitle("CREATZ Demo")
+                .setDisplayTitle("CREATZ Demo")
+                .setArtist("CREATZ")
+                .setIsPlayable(true)
+                .build()
+            listOf(MediaItem.Builder().setUri(Uri.parse(uri)).setMediaMetadata(externalMetadata).build())
+        }
 
         runCatching {
-            controller.setMediaItem(item)
+            controller.setMediaItems(queueItems, if (startIndex >= 0) startIndex else 0, 0L)
             controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             controller.prepare()
             controller.play()
@@ -570,7 +579,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
-                        controller.seekTo(0)
+                        // The queue advances automatically in order; only clear the
+                        // UI state after the final item has actually finished.
                         playingUri = null
                         playerPosition = 0
                     }
