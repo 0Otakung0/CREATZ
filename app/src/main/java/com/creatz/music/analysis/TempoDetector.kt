@@ -256,18 +256,25 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
             require(low.isFinite() && high.isFinite() && low > 0.0 && low < high) {
                 "Tempo range must contain two finite positive bounds in ascending order."
             }
+            fun nearestBoundary(value: Double): Double =
+                if (kotlin.math.abs(ln(value / low)) <= kotlin.math.abs(ln(value / high))) {
+                    low
+                } else {
+                    Math.nextDown(high)
+                }
+
             var b = bpm
             while (b < low) {
                 val doubled = b * 2.0
                 // Some narrow ranges contain no octave-equivalent tempo (e.g. 120 BPM
                 // folded into 100..110). Stop at the nearest valid boundary instead of
                 // alternating forever between values below and above the range.
-                if (!doubled.isFinite() || doubled >= high) return low
+                if (!doubled.isFinite() || doubled >= high) return nearestBoundary(doubled)
                 b = doubled
             }
             while (b >= high) {
                 val halved = b / 2.0
-                if (halved < low) return Math.nextDown(high)
+                if (halved < low) return nearestBoundary(halved)
                 b = halved
             }
             return b
