@@ -363,19 +363,25 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
-    var visualizerBars by remember { mutableStateOf(AudioVisualizerState.snapshot()) }
+    // Reuse the UI-side band buffer; the frame counter invalidates only draw reads.
+    val visualizerBars = remember { FloatArray(32) }
+    var visualizerFrame by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(playingUri) {
         if (playingUri != null) {
             while (true) {
-                val latest = AudioVisualizerState.snapshot()
-                visualizerBars = FloatArray(latest.size) { index ->
-                    (visualizerBars[index] * 0.42f + latest[index] * 0.58f).coerceIn(0f, 1f)
+                AudioVisualizerState.copySnapshotInto(visualizerBars)
+                for (index in visualizerBars.indices) {
+                    visualizerBars[index] =
+                        (visualizerBars[index] * 0.42f + visualizerBars[index] * 0.58f)
+                            .coerceIn(0f, 1f)
                 }
+                visualizerFrame++
                 delay(40)
             }
         } else {
-            visualizerBars = FloatArray(32)
+            visualizerBars.fill(0f)
+            visualizerFrame++
         }
     }
 
@@ -1751,6 +1757,9 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         }
                                     }
                                     Canvas(Modifier.matchParentSize()) {
+                                        // Read the frame tick in the draw phase so the reusable array
+                                        // can update without allocating a new Compose state object.
+                                        val frame = visualizerFrame
                                         val active = playingUri == selectedPlayerUri
                                         val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
                                         val inset = 8.dp.toPx()
