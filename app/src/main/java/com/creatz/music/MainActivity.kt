@@ -1135,7 +1135,21 @@ private fun CREATZMainContent(
     Scaffold(
             containerColor = bg,
             bottomBar = {
-                Column(Modifier.navigationBarsPadding()) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                if (isDarkMode) listOf(
+                                    Color(0xFF191720),
+                                    Color(0xFF0D0C11)
+                                ) else listOf(
+                                    bg,
+                                    Color(0xFFF0F0F4)
+                                )
+                            )
+                        )
+                        .navigationBarsPadding()
+                ) {
                     val activeDemo = projects.asSequence().flatMap { project ->
                         project.songs.asSequence().flatMap { song ->
                             song.demos.asSequence().map { demo -> Triple(project, song, demo) }
