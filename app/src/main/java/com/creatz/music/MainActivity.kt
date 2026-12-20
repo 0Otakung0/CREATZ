@@ -1423,7 +1423,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 Text("Version ${versionIndex + 1}" + if (demo.note.isNotBlank()) " · ${demo.note}" else "",
                                                     color = muted, style = MaterialTheme.typography.bodySmall)
                                             }
-                                            IconButton(onClick = { playDemo(demo.uri) }) {
+                                            IconButton(onClick = {
+                                                if (autoOpenPlayer) selectedPlayerUri = demo.uri
+                                                playDemo(demo.uri)
+                                            }) {
                                                 Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                     if (playingUri == demo.uri) "Pause demo" else "Play demo", tint = accent)
                                             }
