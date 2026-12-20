@@ -7,12 +7,18 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.sin
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(UnstableApi::class)
 class AudioVisualizerProcessorTest {
+    @After
+    fun clearSharedVisualizerState() {
+        AudioVisualizerState.clear()
+    }
+
     private companion object {
         const val SAMPLE_RATE = 48_000
         const val FRAMES = 2048
@@ -30,7 +36,6 @@ class AudioVisualizerProcessorTest {
         expected.indices.forEach { index ->
             assertEquals(expected[index], destination[index], 0f)
         }
-        AudioVisualizerState.clear()
     }
 
     @Test
