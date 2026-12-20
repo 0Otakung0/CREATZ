@@ -35,7 +35,7 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
     private val decimation = if (inputRate >= 32000) 2 else 1
     val rate = inputRate / decimation
     private val frameSize = 1024
-    private val hop = 128
+    private val hop = 256
     val framesPerSecond = rate.toDouble() / hop
 
     private val fft = Fft(frameSize)
