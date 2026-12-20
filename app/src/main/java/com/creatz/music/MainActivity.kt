@@ -227,7 +227,12 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
         delay(650)
         showSplash = false
     }
-    MaterialTheme(colorScheme = lightColorScheme(
+    MaterialTheme(colorScheme = if (isDarkMode) darkColorScheme(
+        primary = accent, onPrimary = Color.White, secondary = violet, onSecondary = Color.White,
+        background = Color(0xFF101014), onBackground = Color(0xFFF5F3F7),
+        surface = Color(0xFF1B1920), onSurface = Color(0xFFF5F3F7),
+        surfaceVariant = Color(0xFF292630), onSurfaceVariant = Color(0xFFBEB8C5)
+    ) else lightColorScheme(
         primary = accent, onPrimary = Color.White, secondary = violet, onSecondary = warmWhite,
         background = bg, onBackground = warmWhite, surface = card, onSurface = warmWhite,
         surfaceVariant = Color(0xFFF0F0F3), onSurfaceVariant = muted
@@ -302,6 +307,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
+    var isDarkMode by remember { mutableStateOf(prefs.getBoolean("setting_dark_mode", false)) }
+    var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
     var page by remember { mutableIntStateOf(0) }
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
@@ -414,6 +421,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
             runCatching { controllerFuture.get() }
                 .onSuccess { controller ->
                     player = controller
+                    controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                     val restoredUri = controller.currentMediaItem?.localConfiguration?.uri?.toString()
                     activeDemoUri = restoredUri
                     playingUri = if (controller.isPlaying) restoredUri else null
@@ -526,6 +534,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
 
         runCatching {
             controller.setMediaItem(item)
+            controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             controller.prepare()
             controller.play()
         }.onSuccess {
@@ -1668,6 +1677,12 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Make CREATZ work the way you create.", color = muted,
                             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        Heading("Appearance")
+                        SettingPreference("Dark mode", "Use the darker CREATZ color scheme.", isDarkMode) {
+                            isDarkMode = it
+                            prefs.edit().putBoolean("setting_dark_mode", it).apply()
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Heading("Audio analysis")
                         SettingPreference("Auto Detect Key & BPM",
                             "Analyze each audio file as soon as it is added.", autoAnalyze) {
@@ -1685,6 +1700,11 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             "Open Now Playing when you tap a demo's play button.", autoOpenPlayer) {
                             autoOpenPlayer = it
                             prefs.edit().putBoolean("setting_auto_open_player", it).apply()
+                        }
+                        SettingPreference("Repeat current demo", "Repeat the active demo continuously. Turn off to play in order.", repeatOne) {
+                            repeatOne = it
+                            prefs.edit().putBoolean("setting_repeat_one", it).apply()
+                            player?.repeatMode = if (it) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                         }
                         Spacer(Modifier.height(12.dp))
                         Heading("Storage & backup")
@@ -1980,6 +2000,27 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    Canvas(Modifier.matchParentSize().blur(12.dp)) {
+                                        // Soft reactive halo sits behind the cover, visible at its edges.
+                                        val active = playingUri != null && playingUri == selectedPlayerUri
+                                        var totalEnergy = 0f
+                                        if (active) for (band in visualizerBars.indices) totalEnergy += visualizerBars[band]
+                                        val energy = if (active) (totalEnergy / visualizerBars.size).coerceIn(0f, 1f) else 0f
+                                        val inset = 5.dp.toPx()
+                                        drawRoundRect(
+                                            brush = Brush.sweepGradient(listOf(
+                                                accent.copy(alpha = 0.22f + energy * 0.48f),
+                                                violet.copy(alpha = 0.18f + energy * 0.42f),
+                                                Color(0xFFFF8AB5).copy(alpha = 0.22f + energy * 0.48f),
+                                                Color(0xFF9C8BFF).copy(alpha = 0.18f + energy * 0.42f),
+                                                accent.copy(alpha = 0.22f + energy * 0.48f)
+                                            )),
+                                            topLeft = Offset(inset, inset),
+                                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(35.dp.toPx()),
+                                            style = Stroke(width = (13f + energy * 10f).dp.toPx())
+                                        )
+                                    }
                                     if (current.first.coverUri.isNotBlank()) {
                                         CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(8.dp), RoundedCornerShape(22.dp))
                                     } else {
@@ -1989,35 +2030,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                    Canvas(Modifier.matchParentSize().blur(16.dp)) {
-                                        // One continuous, diffuse artwork-edge halo. FFT energy gently
-                                        // changes its brightness and thickness without LED-like segments.
-                                        val active = playingUri != null && playingUri == selectedPlayerUri
-                                        var totalEnergy = 0f
-                                        if (active) {
-                                            for (band in visualizerBars.indices) totalEnergy += visualizerBars[band]
-                                        }
-                                        val energy = if (active) {
-                                            (totalEnergy / visualizerBars.size).coerceIn(0f, 1f)
-                                        } else 0f
-                                        val inset = 13.dp.toPx()
-                                        val haloBrush = Brush.sweepGradient(
-                                            listOf(
-                                                accent.copy(alpha = 0.10f + energy * 0.28f),
-                                                violet.copy(alpha = 0.08f + energy * 0.24f),
-                                                Color(0xFFFF8AB5).copy(alpha = 0.10f + energy * 0.28f),
-                                                Color(0xFF9C8BFF).copy(alpha = 0.08f + energy * 0.22f),
-                                                accent.copy(alpha = 0.10f + energy * 0.28f)
-                                            )
-                                        )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = Offset(inset, inset),
-                                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(31.dp.toPx()),
-                                            style = Stroke(width = (9f + energy * 7f).dp.toPx())
-                                        )
-                                    }                                }
+
                             }
                             Spacer(Modifier.height(27.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
