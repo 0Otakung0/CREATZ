@@ -40,11 +40,13 @@ internal object AudioVisualizerState {
 @UnstableApi
 internal class VisualizerAudioProcessor : BaseAudioProcessor() {
     private var channels = 0
+    private var encoding = C.ENCODING_INVALID
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         channels = inputAudioFormat.channelCount
+        encoding = inputAudioFormat.encoding
         return if (
-            inputAudioFormat.encoding == C.ENCODING_PCM_16BIT &&
+            (encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT) &&
             channels > 0 &&
             inputAudioFormat.sampleRate > 0
         ) {
@@ -88,6 +90,7 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
 
     override fun onReset() {
         channels = 0
+        encoding = C.ENCODING_INVALID
         AudioVisualizerState.clear()
     }
 }
