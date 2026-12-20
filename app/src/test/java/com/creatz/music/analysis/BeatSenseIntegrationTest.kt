@@ -242,4 +242,19 @@ class BeatSenseIntegrationTest {
         }
     }
 
+    @Test fun analysisRejectsUnsupportedSampleRatesAndInvalidChunkLengths() {
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector(7999) }
+        assertThrows(IllegalArgumentException::class.java) { KeyDetector(7999) }
+        assertThrows(IllegalArgumentException::class.java) { TrackAnalyzer(7999) }
+
+        val pcm = ShortArray(4)
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector(11025).feed(pcm, 5) }
+        assertThrows(IllegalArgumentException::class.java) { KeyDetector(11025).feed(pcm, 5) }
+        assertThrows(IllegalArgumentException::class.java) { TrackAnalyzer(11025).feed(pcm, 5) }
+    }
+
+    @Test fun tempoDetectorRejectsUnreasonablyLargeAnalysisWindows() {
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector(11025, 121.0) }
+    }
+
 }
