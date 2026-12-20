@@ -12,7 +12,6 @@ import com.creatz.music.analysis.Fft
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -45,9 +44,12 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
     private val window = DoubleArray(FFT_SIZE) { i ->
         0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / (FFT_SIZE - 1))
     }
-    private val bandEdges = IntArray(BAND_COUNT + 1) { band ->
-        exp(ln((FFT_SIZE / 2.0).coerceAtLeast(2.0)) * band / BAND_COUNT)
-            .toInt().coerceIn(1, FFT_SIZE / 2)
+    // Assign each positive-frequency FFT bin to exactly one logarithmic band.
+    // Edge-based ranges can collapse to duplicate integer bins at low frequencies.
+    private val bandForBin = IntArray(FFT_SIZE / 2) { index ->
+        val bin = index + 1
+        (ln(bin.toDouble()) / ln((FFT_SIZE / 2.0)) * BAND_COUNT)
+            .toInt().coerceIn(0, BAND_COUNT - 1)
     }
 
     private var channels = 0
@@ -103,18 +105,16 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
         }
         fft.transform(real, imaginary)
 
-        val bands = FloatArray(BAND_COUNT)
-        for (band in 0 until BAND_COUNT) {
-            val start = bandEdges[band].coerceAtLeast(1)
-            val end = bandEdges[band + 1].coerceAtLeast(start + 1).coerceAtMost(FFT_SIZE / 2)
-            var sum = 0.0
-            var count = 0
-            for (bin in start until end) {
-                sum += sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
-                count++
-            }
-            val average = if (count == 0) 0.0 else sum / count
-            bands[band] = (sqrt(average) * 2.8).toFloat().coerceIn(0f, 1f)
+        val sums = DoubleArray(BAND_COUNT)
+        val counts = IntArray(BAND_COUNT)
+        for (bin in 1..(FFT_SIZE / 2)) {
+            val band = bandForBin[bin - 1]
+            sums[band] += sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
+            counts[band]++
+        }
+        val bands = FloatArray(BAND_COUNT) { band ->
+            val average = if (counts[band] == 0) 0.0 else sums[band] / counts[band]
+            (sqrt(average) * 2.8).toFloat().coerceIn(0f, 1f)
         }
         AudioVisualizerState.publish(bands)
     }
