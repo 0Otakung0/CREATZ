@@ -1980,7 +1980,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (current.first.coverUri.isNotBlank()) {
-                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(8.dp))
+                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(8.dp), RoundedCornerShape(22.dp))
                                     } else {
                                         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
@@ -2519,16 +2519,22 @@ private fun Placeholder(title: String, body: String) {
 }
 
 @Composable
-private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
+private fun CoverArt(
+    uri: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp)
+) {
     Box(
-        modifier.background(Brush.linearGradient(listOf(Color(0xFF3A2A6E), Color(0xFFFF5C93))), RoundedCornerShape(12.dp)),
+        modifier
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF3A2A6E), Color(0xFFFF5C93)))),
         contentAlignment = Alignment.Center
     ) {
         if (uri.isNotBlank()) {
             AsyncImage(
                 model = Uri.parse(uri),
                 contentDescription = "Album artwork",
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().clip(shape),
                 contentScale = ContentScale.Crop
             )
         } else {
