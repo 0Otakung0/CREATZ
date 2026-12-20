@@ -19,6 +19,10 @@ internal object AudioVisualizerState {
     private const val BAR_COUNT = 32
     private val latest = AtomicReference(FloatArray(BAR_COUNT))
     fun snapshot(): FloatArray = latest.get().copyOf()
+    fun copySnapshotInto(destination: FloatArray) {
+        require(destination.size == BAR_COUNT)
+        latest.get().copyInto(destination)
+    }
     internal fun publish(values: FloatArray) { latest.set(values) }
     fun clear() { latest.set(FloatArray(BAR_COUNT)) }
 }
