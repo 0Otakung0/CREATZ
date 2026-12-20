@@ -51,7 +51,8 @@ internal class CoalescingSaver<T : Any>(
                         break
                     }
                     // A newer snapshot arrived during the failed write; try that one instead.
-                    report(error)
+                    // Report only if the newest pending snapshot also fails, avoiding a stale
+                    // warning when the newer save successfully replaces the failed one.
                 }
             }
         } finally {
