@@ -35,8 +35,26 @@ object LyricsParser {
      * word tags cleanly rather than displaying raw timing markup.
      */
     private fun parseQrc(content: String): List<LyricLine> {
-        val withoutWordTiming = content.replace(Regex("""<[^>]*>"""), "")
-        return parseLrc(withoutWordTiming)
+        // QQ-style QRC uses [offsetMs,durationMs] at the start of each line,
+        // while some exporters use the familiar LRC [mm:ss.xx] timestamp.
+        // Keep both variants supported so importing one does not break the other.
+        val qrcHeader = Regex("""^\\s*\\[(\\d+)\\s*,\\s*\\d+\\](.*)$""")
+        val wordTiming = Regex("""<[^>]*>""")
+        val parsed = mutableListOf<LyricLine>()
+
+        content.lineSequence().forEach { rawLine ->
+            val match = qrcHeader.matchEntire(rawLine)
+            if (match != null) {
+                val startMs = match.groupValues[1].toLongOrNull()
+                val text = match.groupValues[2].replace(wordTiming, "").trim()
+                if (startMs != null && text.isNotBlank()) {
+                    parsed += LyricLine(startMs.coerceAtLeast(0L), text)
+                }
+            } else {
+                parsed += parseLrc(rawLine.replace(wordTiming, ""))
+            }
+        }
+        return parsed.sortedBy { it.startMs ?: Long.MAX_VALUE }
     }
 
     private fun parseLrc(content: String): List<LyricLine> {
