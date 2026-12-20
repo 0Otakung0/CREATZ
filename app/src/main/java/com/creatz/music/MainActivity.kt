@@ -319,6 +319,16 @@ private fun CREATZMainContent(
     isDarkMode: Boolean,
     onDarkModeChange: (Boolean) -> Unit
 ) {
+    // Keep glass surfaces theme-aware: the previous global white glass brush leaked
+    // bright horizontal patches into cards and behind labels in Dark Mode.
+    val glassFill = remember(isDarkMode) {
+        if (isDarkMode) {
+            Brush.linearGradient(listOf(Color(0xCC292431), Color(0xB31B1822)))
+        } else {
+            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.72f)))
+        }
+    }
+    val glassBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0x14000000)
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
