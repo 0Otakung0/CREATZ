@@ -2169,7 +2169,7 @@ private fun CREATZMainContent(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(listOf(Color(0xD9302638), Color(0xD917141E), Color(0xE0100F18)))
                             ).verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(start = 16.dp, top = 36.dp, end = 16.dp, bottom = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
