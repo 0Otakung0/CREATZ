@@ -1875,7 +1875,7 @@ private fun CREATZMainContent(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Track organization", fontWeight = FontWeight.SemiBold)
-                            Text("Move tracks up or down to change their order, or move a track to another album.", color = muted)
+                            Text("Move tracks up or down to change their order, or move a track to another release.", color = muted)
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("More reliable artwork handling", fontWeight = FontWeight.SemiBold)
@@ -1979,7 +1979,7 @@ private fun CREATZMainContent(
                     ) {
                         Text("Move “${projects[opened].songs[movingTrackIndex].name}” to:", color = muted)
                         if (destinationAlbums.isEmpty()) {
-                            Text("Create another album in Demo Library first.", color = muted)
+                            Text("Create another Album or EP in your Library first.", color = muted)
                         } else {
                             destinationAlbums.forEach { targetIndex ->
                                 Row(
