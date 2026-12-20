@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.drawRoundRect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -340,11 +339,14 @@ private fun CREATZMainContent() {
     LaunchedEffect(selectedPlayerUri, playingUri) {
         if (selectedPlayerUri != null && playingUri == selectedPlayerUri) {
             while (true) {
-                visualizerBars = AudioVisualizerState.snapshot()
-                delay(50)
+                val latest = AudioVisualizerState.snapshot()
+                visualizerBars = FloatArray(latest.size) { index ->
+                    (visualizerBars[index] * 0.42f + latest[index] * 0.58f).coerceIn(0f, 1f)
+                }
+                delay(40)
             }
         } else {
-            visualizerBars = AudioVisualizerState.snapshot()
+            visualizerBars = FloatArray(32)
         }
     }
 
