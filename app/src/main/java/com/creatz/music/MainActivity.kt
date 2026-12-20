@@ -2330,21 +2330,26 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             if (source != null) {
                                 metadataBusy = true
                                 backupExecutor.execute {
-                                    val output = File.createTempFile("creatz_edited_", ".mp3", ctx.cacheDir)
+                                    var output: File? = null
                                     val result = runCatching {
+                                        File.createTempFile("creatz_edited_", ".mp3", ctx.cacheDir).also {
+                                            output = it
+                                        }
+                                    }.mapCatching { tempFile ->
                                         Mp3MetadataEditor.writeCopy(
-                                            ctx, Uri.parse(source), output,
+                                            ctx, Uri.parse(source), tempFile,
                                             Mp3Metadata(metadataTitle, metadataArtist, metadataAlbum, metadataGenre, metadataYear, metadataTrack)
                                         )
+                                        tempFile
                                     }
                                     mainHandler.post {
-                                        result.onSuccess {
-                                            pendingMetadataFile = output
+                                        result.onSuccess { tempFile ->
+                                            pendingMetadataFile = tempFile
                                             pendingMetadataUri = source
                                             metadataSaveLauncher.launch("CREATZ_edited.mp3")
                                         }.onFailure {
                                             metadataBusy = false
-                                            output.delete()
+                                            output?.delete()
                                             metadataError = "Metadata edit failed: ${it.message ?: "unknown error"}"
                                         }
                                     }
