@@ -1988,55 +1988,34 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                    Canvas(Modifier.matchParentSize()) {
-                                        // Eight soft light blooms follow the artwork perimeter; each reacts to
-                                        // a different group of FFT bands instead of drawing a hard LED frame.
-                                        val frame = visualizerFrame
+                                    Canvas(Modifier.matchParentSize().blur(16.dp)) {
+                                        // One continuous, diffuse artwork-edge halo. FFT energy gently
+                                        // changes its brightness and thickness without LED-like segments.
                                         val active = playingUri != null && playingUri == selectedPlayerUri
-                                        val inset = 10.dp.toPx()
-                                        val radiusBase = size.minDimension * 0.19f
-                                        val pulse = if (active) 0.96f + (frame % 5) * 0.01f else 1f
-                                        for (point in 0 until 8) {
-                                            var bandEnergy = 0f
-                                            if (active) {
-                                                val firstBand = point * 4
-                                                for (band in firstBand until firstBand + 4) {
-                                                    bandEnergy += visualizerBars[band]
-                                                }
-                                                bandEnergy = (bandEnergy / 4f).coerceIn(0f, 1f)
-                                            }
-                                            val center = when (point) {
-                                                0 -> Offset(inset, inset)
-                                                1 -> Offset(size.width * 0.5f, inset)
-                                                2 -> Offset(size.width - inset, inset)
-                                                3 -> Offset(size.width - inset, size.height * 0.5f)
-                                                4 -> Offset(size.width - inset, size.height - inset)
-                                                5 -> Offset(size.width * 0.5f, size.height - inset)
-                                                6 -> Offset(inset, size.height - inset)
-                                                else -> Offset(inset, size.height * 0.5f)
-                                            }
-                                            val tint = when (point % 4) {
-                                                0 -> accent
-                                                1 -> violet
-                                                2 -> Color(0xFFFF8AB5)
-                                                else -> Color(0xFF9C8BFF)
-                                            }
-                                            val glowAlpha = (0.045f + bandEnergy * 0.48f) * pulse
-                                            val radius = radiusBase * (0.78f + bandEnergy * 0.58f)
-                                            drawCircle(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        tint.copy(alpha = glowAlpha),
-                                                        tint.copy(alpha = glowAlpha * 0.34f),
-                                                        Color.Transparent
-                                                    ),
-                                                    center = center,
-                                                    radius = radius
-                                                ),
-                                                radius = radius,
-                                                center = center
-                                            )
+                                        var totalEnergy = 0f
+                                        if (active) {
+                                            for (band in visualizerBars.indices) totalEnergy += visualizerBars[band]
                                         }
+                                        val energy = if (active) {
+                                            (totalEnergy / visualizerBars.size).coerceIn(0f, 1f)
+                                        } else 0f
+                                        val inset = 13.dp.toPx()
+                                        val haloBrush = Brush.sweepGradient(
+                                            listOf(
+                                                accent.copy(alpha = 0.10f + energy * 0.28f),
+                                                violet.copy(alpha = 0.08f + energy * 0.24f),
+                                                Color(0xFFFF8AB5).copy(alpha = 0.10f + energy * 0.28f),
+                                                Color(0xFF9C8BFF).copy(alpha = 0.08f + energy * 0.22f),
+                                                accent.copy(alpha = 0.10f + energy * 0.28f)
+                                            )
+                                        )
+                                        drawRoundRect(
+                                            brush = haloBrush,
+                                            topLeft = Offset(inset, inset),
+                                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(31.dp.toPx()),
+                                            style = Stroke(width = (9f + energy * 7f).dp.toPx())
+                                        )
                                     }                                }
                             }
                             Spacer(Modifier.height(27.dp))
