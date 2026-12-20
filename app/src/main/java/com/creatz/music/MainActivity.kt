@@ -1269,7 +1269,7 @@ private fun CREATZMainContent(
                             listOf("Album" to Icons.Default.Album, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
                                 Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; page = 1 },
                                     color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
-                                    Row(Modifier.fillMaxSize().background(glassFill).padding(horizontal = 15.dp),
+                                    Row(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(glassFill).padding(horizontal = 15.dp),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Icon(item.second, null, tint = if (index == 0) Color(0xFFFF8FB5) else Color(0xFFB79CFF))
                                         Text("Create ${item.first}", color = warmWhite, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
@@ -1285,7 +1285,7 @@ private fun CREATZMainContent(
                                 "DEMOS" to totalDemos.toString()).forEach { item ->
                                 Surface(Modifier.weight(1f), color = Color.Transparent, shape = RoundedCornerShape(20.dp),
                                     border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
-                                    Column(Modifier.background(glassFill).padding(vertical = 12.dp, horizontal = 14.dp)) {
+                                    Column(Modifier.clip(RoundedCornerShape(20.dp)).background(glassFill).padding(vertical = 12.dp, horizontal = 14.dp)) {
                                         Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                         Text(item.second, color = warmWhite, style = MaterialTheme.typography.headlineSmall,
                                             fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
@@ -1309,7 +1309,7 @@ private fun CREATZMainContent(
                             val index = projects.indexOf(p)
                             Surface(Modifier.fillMaxWidth().clickable { opened = index; selectedTrack = -1; page = 2 },
                                 color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
-                                Row(Modifier.background(glassFill).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.clip(RoundedCornerShape(24.dp)).background(glassFill).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     CoverArt(p.coverUri, Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
                                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
                                         Text(p.name, color = warmWhite, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -2618,7 +2618,7 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
         shadowElevation = 7.dp
     ) {
         Row(
-            Modifier.background(glassFill).padding(14.dp),
+            Modifier.clip(RoundedCornerShape(22.dp)).background(glassFill).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CoverArt(p.coverUri, Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)))
