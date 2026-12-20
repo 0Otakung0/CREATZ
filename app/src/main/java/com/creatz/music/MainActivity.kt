@@ -596,6 +596,7 @@ private fun CREATZMainContent(
                 controller.pause()
                 playingUri = null
             } else {
+                if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0L)
                 controller.play()
                 playingUri = uri
             }
@@ -669,6 +670,11 @@ private fun CREATZMainContent(
                     // Keep the open player dialog and its artwork on the newly active item.
                     if (currentSelectedPlayerUri != null) selectedPlayerUri = currentUri
                     playingUri = if (controller.isPlaying) currentUri else null
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    playingUri = null
+                    playbackMessage = "Playback failed: ${error.errorCodeName}"
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -801,13 +807,27 @@ private fun CREATZMainContent(
         }
     }
 
-    LaunchedEffect(activeDemoUri, player) {
-        while (activeDemoUri != null) {
-            val controller = player
-            playerPosition = runCatching { controller?.currentPosition?.toInt() ?: 0 }.getOrDefault(0)
-            playerDuration = runCatching { (controller?.duration ?: 0L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }.getOrDefault(0)
-            playingUri = if (controller?.isPlaying == true) activeDemoUri else null
-            delay(400)
+    LaunchedEffect(activeDemoUri, player, playingUri) {
+        val uri = activeDemoUri ?: return@LaunchedEffect
+        val controller = player ?: return@LaunchedEffect
+        fun updateDuration() {
+            playerDuration = runCatching {
+                controller.duration.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }.getOrDefault(0)
+        }
+        if (controller.isPlaying) {
+            while (activeDemoUri == uri && controller.isPlaying) {
+                playerPosition = runCatching {
+                    controller.currentPosition.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                }.getOrDefault(0)
+                updateDuration()
+                delay(250)
+            }
+        } else {
+            updateDuration()
+            playerPosition = if (controller.playbackState == Player.STATE_ENDED) 0 else runCatching {
+                controller.currentPosition.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }.getOrDefault(0)
         }
     }
 
