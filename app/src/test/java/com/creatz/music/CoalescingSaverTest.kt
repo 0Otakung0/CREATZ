@@ -16,7 +16,7 @@ class CoalescingSaverTest {
     @Test fun rapidSubmissionsPersistOnlyTheNewestPendingSnapshot() {
         val executor = QueuedExecutor()
         val saved = mutableListOf<String>()
-        val saver = CoalescingSaver(executor) { saved.add(it) }
+        val saver = CoalescingSaver(executor = executor, persist = { saved.add(it) })
 
         saver.submit("first")
         saver.submit("second")
