@@ -1206,7 +1206,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         Spacer(Modifier.height(18.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Heading("Recent projects")
-                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
+                            TextButton(enabled = !lyricsImportBusy, onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             projects.take(3).forEachIndexed { i, p ->
@@ -2161,7 +2161,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
         }
         if (showTrackEditor) {
             AlertDialog(
-                onDismissRequest = { showTrackEditor = false },
+                onDismissRequest = { if (!lyricsImportBusy) showTrackEditor = false },
                 title = { Text("Track details") },
                 text = {
                     Column(
@@ -2190,7 +2190,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         }
                         if (lyricsImportBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         lyricsImportError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
-                        OutlinedTextField(trackLyrics, { trackLyrics = it; trackLyricsFormat = "Plain Text"; trackLyricsFileName = "" }, label = { Text("Lyrics text") }, minLines = 5)
+                        OutlinedTextField(trackLyrics, { trackLyrics = it; trackLyricsFormat = "Plain Text"; trackLyricsFileName = "" }, label = { Text("Lyrics text") }, minLines = 5, enabled = !lyricsImportBusy)
                         Text("Imported timestamped files keep their timing until you edit the text manually.", color = muted, style = MaterialTheme.typography.labelSmall)
                         OutlinedTextField(trackProductionNotes, { trackProductionNotes = it }, label = { Text("Production notes") }, minLines = 3)
                     }
@@ -2213,7 +2213,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         showTrackEditor = false
                     }) { Text("Save details") }
                 },
-                dismissButton = { TextButton(onClick = { showTrackEditor = false }) { Text("Cancel") } }
+                dismissButton = { TextButton(enabled = !lyricsImportBusy, onClick = { showTrackEditor = false }) { Text("Cancel") } }
             )
         }
         if (analyzingUri != null) {
