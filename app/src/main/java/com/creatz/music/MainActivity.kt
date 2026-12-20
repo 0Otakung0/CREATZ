@@ -176,14 +176,35 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
 }
 
 class MainActivity : ComponentActivity() {
+    private var incomingAudioUri by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CREATZ() }
+        incomingAudioUri = extractAudioUri(intent)
+        setContent { CREATZ(incomingAudioUri) { incomingAudioUri = null } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingAudioUri = extractAudioUri(intent)
+    }
+
+    private fun extractAudioUri(source: Intent?): Uri? {
+        if (source == null) return null
+        return when (source.action) {
+            Intent.ACTION_VIEW -> source.data
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+            else -> null
+        }
     }
 }
 
 @Composable
-fun CREATZ() {
+fun CREATZ(incomingAudioUri: Uri?, onIncomingAudioHandled: () -> Unit) {
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(650)
@@ -192,7 +213,7 @@ fun CREATZ() {
     if (showSplash) {
         CREATZLoadingScreen()
     } else {
-        CREATZMainContent()
+        CREATZMainContent(incomingAudioUri, onIncomingAudioHandled)
     }
 }
 
@@ -251,7 +272,7 @@ private fun CREATZLoadingScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CREATZMainContent() {
+private fun CREATZMainContent(incomingAudioUri: Uri?, onIncomingAudioHandled: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
@@ -376,6 +397,41 @@ private fun CREATZMainContent() {
         onDispose {
             MediaController.releaseFuture(controllerFuture)
         }
+    }
+
+    LaunchedEffect(incomingAudioUri, player) {
+        val uri = incomingAudioUri ?: return@LaunchedEffect
+        val controller = player ?: return@LaunchedEffect
+        val displayName = runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Audio file"
+        val item = MediaItem.Builder()
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(displayName)
+                    .setArtist("CREATZ")
+                    .build()
+            )
+            .build()
+        runCatching {
+            controller.setMediaItem(item)
+            controller.prepare()
+            controller.play()
+        }.onSuccess {
+            activeDemoUri = uri.toString()
+            playingUri = uri.toString()
+            selectedPlayerUri = uri.toString()
+            playerPosition = 0
+            playerDuration = 0
+            playbackMessage = null
+        }.onFailure {
+            playbackMessage = "CREATZ couldn't open this audio file."
+        }
+        onIncomingAudioHandled()
     }
 
     fun stopPlayback() {
