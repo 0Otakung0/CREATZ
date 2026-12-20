@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +31,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.drawRoundRect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -331,6 +335,18 @@ private fun CREATZMainContent() {
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
+    var visualizerBars by remember { mutableStateOf(AudioVisualizerState.snapshot()) }
+
+    LaunchedEffect(selectedPlayerUri, playingUri) {
+        if (selectedPlayerUri != null && playingUri == selectedPlayerUri) {
+            while (true) {
+                visualizerBars = AudioVisualizerState.snapshot()
+                delay(50)
+            }
+        } else {
+            visualizerBars = AudioVisualizerState.snapshot()
+        }
+    }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -1694,7 +1710,22 @@ private fun CREATZMainContent() {
                                 }
                                 Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(27.dp))
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(18.dp))
+                            Canvas(Modifier.fillMaxWidth().height(58.dp)) {
+                                val gap = 3.dp.toPx()
+                                val barWidth = ((size.width - gap * (visualizerBars.size - 1)) / visualizerBars.size).coerceAtLeast(1f)
+                                visualizerBars.forEachIndexed { index, level ->
+                                    val normalized = level.coerceIn(0f, 1f)
+                                    val barHeight = size.height * (0.07f + normalized * 0.93f)
+                                    drawRoundRect(
+                                        color = accent.copy(alpha = 0.48f + normalized * 0.52f),
+                                        topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
+                                        size = Size(barWidth, barHeight),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
                             Slider(
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
                                 onValueChange = { value ->
