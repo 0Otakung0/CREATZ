@@ -999,8 +999,12 @@ private fun CREATZMainContent(
             backupExecutor.execute {
                 val decoded = runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val boundsInput = ctx.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("The selected image could not be opened.")
+                    boundsInput.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        throw IllegalStateException("The selected file is not a supported image.")
+                    }
                     var sample = 1
                     while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
                     val options = BitmapFactory.Options().apply {
