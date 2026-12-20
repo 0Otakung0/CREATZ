@@ -28,7 +28,7 @@ internal object AudioVisualizerState {
 }
 
 /**
- * Transparent PCM observer using a bounded 1024-sample FFT and 256-sample hop.
+ * Transparent PCM observer using a bounded 1024-sample FFT and 512-sample hop.
  * The input samples are averaged to mono, Hann-windowed, and mapped to 32
  * logarithmically spaced frequency bands. No audio is retained beyond the ring.
  */
@@ -36,7 +36,7 @@ internal object AudioVisualizerState {
 internal class VisualizerAudioProcessor : BaseAudioProcessor() {
     private companion object {
         const val FFT_SIZE = 1024
-        const val HOP_SIZE = 256
+        const val HOP_SIZE = 512
         const val BAND_COUNT = 32
     }
 
