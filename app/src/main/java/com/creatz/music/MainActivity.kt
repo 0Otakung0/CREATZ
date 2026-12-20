@@ -1,6 +1,7 @@
 package com.creatz.music
 
 import android.content.Intent
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
@@ -344,6 +345,15 @@ private fun CREATZMainContent(
     }
     val glassBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0x14000000)
     val ctx = LocalContext.current
+    // Keep expensive artwork and glow effects lighter on devices with a small memory budget.
+    val isLowRamDevice = remember(ctx) {
+        runCatching {
+            val manager = ctx.getSystemService(ActivityManager::class.java)
+            val memoryInfo = ActivityManager.MemoryInfo()
+            manager?.getMemoryInfo(memoryInfo)
+            manager?.isLowRamDevice == true || memoryInfo.totalMem <= 5L * 1024L * 1024L * 1024L
+        }.getOrDefault(false)
+    }
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
     fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
@@ -459,7 +469,7 @@ private fun CREATZMainContent(
                 }
                 visualizerFrame++
                 // Follow display refresh more closely than the previous 25 FPS polling loop.
-                delay(16)
+                delay(if (isLowRamDevice) 20 else 16)
             }
         } else {
             visualizerBars.fill(0f)
@@ -2080,7 +2090,7 @@ private fun CREATZMainContent(
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
-                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp))
+                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(if (isLowRamDevice) 18.dp else 32.dp))
                         }
                         Column(
                             Modifier.fillMaxSize().background(
@@ -2114,9 +2124,10 @@ private fun CREATZMainContent(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(18.dp)) {
-                                        // Multi-layer ambient halo follows the live FFT energy around the artwork.
-                                        val active = playingUri != null && playingUri == selectedPlayerUri
+                                    Canvas(Modifier.matchParentSize().blur(if (isLowRamDevice) 12.dp else 18.dp)) {
+                                        // Read the frame tick in the draw scope so Compose invalidates this Canvas
+                                        // as the smoothed FFT bands change; the backing FloatArray is not snapshot state.
+                                        val active = visualizerFrame >= 0 && playingUri != null && playingUri == selectedPlayerUri
                                         var totalEnergy = 0f
                                         var peakEnergy = 0f
                                         if (active) {
@@ -2461,7 +2472,7 @@ private fun CREATZMainContent(
                     }
                     Box(Modifier.fillMaxSize().background(Color(0xFF100E15))) {
                         lyricEntry.first.coverUri.takeIf { it.isNotBlank() }?.let { uri ->
-                            CoverArt(uri, Modifier.fillMaxSize().blur(38.dp))
+                            CoverArt(uri, Modifier.fillMaxSize().blur(if (isLowRamDevice) 22.dp else 38.dp))
                         }
                         Box(Modifier.fillMaxSize().background(
                             Brush.verticalGradient(listOf(Color(0xB90D0B12), Color(0xD916111D), Color(0xF5100E15)))
