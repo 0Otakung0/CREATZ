@@ -1,6 +1,10 @@
 package com.creatz.music.analysis
 
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BeatSenseIntegrationTest {
@@ -8,6 +12,7 @@ class BeatSenseIntegrationTest {
         assertEquals("8A", KeyDetector.camelot(9, true))
         assertEquals("8B", KeyDetector.camelot(0, false))
     }
+
     @Test fun tempoDetectorFindsSynthetic120BpmPulse() {
         val rate = 11025
         val detector = TempoDetector(rate)
@@ -25,6 +30,7 @@ class BeatSenseIntegrationTest {
         }
         assertEquals(120.0, detector.estimate(80.0, 160.0)!!.bpm, 2.0)
     }
+
     @Test fun streamingResamplerUpsamplesWithoutDroppingOutputSamples() {
         val targetRate = 11025
         val sourceRate = 8000
@@ -45,4 +51,34 @@ class BeatSenseIntegrationTest {
         assertEquals(targetRate, outputCount)
     }
 
+    @Test fun upsamplingUsesLinearInterpolationBetweenSourceSamples() {
+        val resampler = StreamingResampler(16000)
+        val output = mutableListOf<Float>()
+        resampler.push(0f, 8000) { output += it }
+        resampler.push(1f, 8000) { output += it }
+        assertEquals(4, output.size)
+        assertEquals(0f, output[0], 0.0001f)
+        assertEquals(0f, output[1], 0.0001f)
+        assertEquals(0.5f, output[2], 0.0001f)
+        assertEquals(1f, output[3], 0.0001f)
+    }
+
+    @Test fun downsamplingAttenuatesFrequenciesAboveTargetNyquist() {
+        val sourceRate = 48000
+        val targetRate = 11025
+        val frequency = 10000.0
+        val resampler = StreamingResampler(targetRate)
+        var sumSquares = 0.0
+        var count = 0
+        repeat(sourceRate) { index ->
+            val sample = sin(2.0 * PI * frequency * index / sourceRate).toFloat()
+            resampler.push(sample, sourceRate) {
+                sumSquares += it * it
+                count++
+            }
+        }
+        val rms = sqrt(sumSquares / count)
+        assertTrue("Aliased high-frequency energy should be attenuated; RMS was $rms", rms < 0.2)
+        assertEquals(targetRate, count)
+    }
 }
