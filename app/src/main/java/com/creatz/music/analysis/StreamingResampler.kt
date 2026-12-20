@@ -24,12 +24,14 @@ internal class StreamingResampler(private val targetRate: Int) {
 
     fun push(sample: Float, sourceRate: Int, emit: (Float) -> Unit) {
         require(sourceRate > 0) { "Source sample rate must be positive." }
+        var rateChanged = false
         if (this.sourceRate != sourceRate) {
             if (this.sourceRate > 0) {
                 phase = (phase.toDouble() * sourceRate / this.sourceRate).toLong()
                     .coerceIn(0L, sourceRate.toLong() - 1L)
             }
             this.sourceRate = sourceRate
+            rateChanged = true
             // A pair of one-pole stages gives inexpensive attenuation above the new Nyquist
             // frequency without allocating buffers or adding decoder-thread work spikes.
             val ratio = (targetRate.toDouble() / sourceRate).coerceAtMost(1.0)
@@ -37,8 +39,15 @@ internal class StreamingResampler(private val targetRate: Int) {
         }
 
         val filtered = if (sourceRate > targetRate) {
-            lowPass1 += alpha * (sample - lowPass1)
-            lowPass2 += alpha * (lowPass1 - lowPass2)
+            // Prime the filter from the first sample (and after a rate change) to avoid
+            // an artificial fade-in transient at the start of every decoded stream.
+            if (!hasPrevious || rateChanged) {
+                lowPass1 = sample
+                lowPass2 = sample
+            } else {
+                lowPass1 += alpha * (sample - lowPass1)
+                lowPass2 += alpha * (lowPass1 - lowPass2)
+            }
             lowPass2
         } else {
             sample
