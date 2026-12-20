@@ -1229,7 +1229,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
                                     Column(Modifier.background(glassFill).padding(vertical = 12.dp, horizontal = 14.dp)) {
                                         Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        Text(item.second, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                                        Text(item.second, color = warmWhite, style = MaterialTheme.typography.headlineSmall,
                                             fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                                     }
                                 }
@@ -1940,10 +1940,12 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 Surface(
                     modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp),
                     shape = RoundedCornerShape(30.dp),
-                    color = bg
+                    color = Color(0xFF111019)
                 ) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(listOf(Color(0xFF302638), Color(0xFF17141E), Color(0xFF100F18)))
+                        ).verticalScroll(rememberScrollState())
                             .padding(horizontal = 25.dp, vertical = 17.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -2161,9 +2163,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 PlayerInfoTile(
                                     Modifier.weight(1f),
                                     "KEY",
-                                    result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—"
+                                    result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—",
+                                    dark = true
                                 )
-                                PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—")
+                                PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—", dark = true)
                             }
                             val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
                                 LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
@@ -2482,17 +2485,21 @@ private fun SettingPreference(
 }
 
 @Composable
-private fun PlayerInfoTile(modifier: Modifier, label: String, value: String) {
+private fun PlayerInfoTile(modifier: Modifier, label: String, value: String, dark: Boolean = false) {
     Surface(
         modifier,
-        color = Color.Transparent,
+        color = if (dark) Color(0x66302B3A) else Color.Transparent,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, glassBorder),
-        shadowElevation = 6.dp
+        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.14f) else glassBorder),
+        shadowElevation = if (dark) 10.dp else 6.dp
     ) {
-        Column(Modifier.background(glassFill).padding(16.dp)) {
-            Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text(value, color = warmWhite, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+        Column(Modifier.background(
+            if (dark) Brush.linearGradient(listOf(Color(0x553C3548), Color(0x33201D29))) else glassFill
+        ).padding(16.dp)) {
+            Text(label, color = if (dark) Color(0xFFB9B4C2) else muted,
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Text(value, color = if (dark) Color.White else warmWhite,
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 6.dp), maxLines = 1)
         }
     }
