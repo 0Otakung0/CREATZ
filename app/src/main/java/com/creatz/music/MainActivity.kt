@@ -1990,43 +1990,38 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                    Canvas(Modifier.matchParentSize()) {
-                                        // Soft, continuous spectral halo instead of hard segmented rails.
+                                    Canvas(Modifier.matchParentSize().blur(13.dp)) {
+                                        // Diffuse artwork-edge bloom: avoid the segmented LED-frame appearance.
                                         val frame = visualizerFrame
                                         val active = playingUri != null && playingUri == selectedPlayerUri
-                                        val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
-                                        val inset = 8.dp.toPx()
+                                        val bands = if (active) visualizerBars else FloatArray(32)
+                                        val energy = if (active) bands.average().toFloat().coerceIn(0f, 1f) else 0f
+                                        val low = if (active) bands.take(8).average().toFloat().coerceIn(0f, 1f) else 0f
+                                        val high = if (active) bands.drop(16).average().toFloat().coerceIn(0f, 1f) else 0f
+                                        val inset = 10.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                                        val corner = androidx.compose.ui.geometry.CornerRadius(27.dp.toPx())
-                                        val haloBrush = Brush.sweepGradient(
+                                        val corner = androidx.compose.ui.geometry.CornerRadius(29.dp.toPx())
+                                        val bloom = Brush.sweepGradient(
                                             listOf(
-                                                accent.copy(alpha = 0.42f + energy.toFloat() * 0.38f),
-                                                violet.copy(alpha = 0.34f + energy.toFloat() * 0.32f),
-                                                Color(0xFFFF8AB5).copy(alpha = 0.42f + energy.toFloat() * 0.34f),
-                                                accent.copy(alpha = 0.42f + energy.toFloat() * 0.38f)
+                                                accent.copy(alpha = 0.12f + low * 0.24f),
+                                                violet.copy(alpha = 0.10f + high * 0.22f),
+                                                Color(0xFFFF8AB5).copy(alpha = 0.12f + energy * 0.25f),
+                                                accent.copy(alpha = 0.12f + low * 0.24f)
                                             )
                                         )
-                                        // Layered, continuous glow: audio energy changes its bloom and intensity.
                                         drawRoundRect(
-                                            brush = haloBrush,
+                                            brush = bloom,
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
-                                            style = Stroke(width = (23f + energy.toFloat() * 17f).dp.toPx())
+                                            style = Stroke(width = (17f + energy * 13f).dp.toPx())
                                         )
                                         drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = Offset(inset + 1.dp.toPx(), inset + 1.dp.toPx()),
-                                            size = Size(rectSize.width - 2.dp.toPx(), rectSize.height - 2.dp.toPx()),
+                                            brush = bloom,
+                                            topLeft = Offset(inset + 3.dp.toPx(), inset + 3.dp.toPx()),
+                                            size = Size(rectSize.width - 6.dp.toPx(), rectSize.height - 6.dp.toPx()),
                                             cornerRadius = corner,
-                                            style = Stroke(width = (8f + energy.toFloat() * 5f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            color = Color.White.copy(alpha = 0.34f + energy.toFloat() * 0.24f),
-                                            topLeft = Offset(inset + 5.dp.toPx(), inset + 5.dp.toPx()),
-                                            size = Size(rectSize.width - 10.dp.toPx(), rectSize.height - 10.dp.toPx()),
-                                            cornerRadius = corner,
-                                            style = Stroke(width = 1.2.dp.toPx())
+                                            style = Stroke(width = (5f + energy * 4f).dp.toPx())
                                         )
                                     }                                }
                             }
