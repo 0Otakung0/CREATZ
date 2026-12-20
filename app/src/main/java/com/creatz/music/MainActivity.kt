@@ -476,6 +476,9 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     }
 
     fun playDemo(uri: String) {
+        // Apply the preference consistently to every play entry point (library,
+        // project details, comparisons and queue controls), not just one screen.
+        if (autoOpenPlayer) selectedPlayerUri = uri
         val controller = player
         if (controller == null) {
             playbackMessage = "The audio player is still connecting. Please try again."
@@ -1502,8 +1505,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                     color = muted, style = MaterialTheme.typography.bodySmall)
                                             }
                                             IconButton(onClick = {
-                                                if (autoOpenPlayer) selectedPlayerUri = demo.uri
-                                                playDemo(demo.uri)
+                                                                                                playDemo(demo.uri)
                                             }) {
                                                 Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                     if (playingUri == demo.uri) "Pause demo" else "Play demo", tint = accent)
