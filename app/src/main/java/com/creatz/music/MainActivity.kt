@@ -1044,6 +1044,10 @@ private fun CREATZMainContent(
                     }
                     mainHandler.post {
                         projects = parseProjects(restoredJson)
+                        // A queued pre-restore save must never overwrite the restored library.
+                        // Submit the restored snapshot after the UI state is replaced so the
+                        // single persistence worker writes it last.
+                        save()
                         opened = -1
                         page = 0
                         compareA = null
