@@ -1453,7 +1453,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                     color = muted, style = MaterialTheme.typography.bodySmall)
                                             }
                                             IconButton(onClick = {
-                                                if (autoOpenPlayer) selectedPlayerUri = demo.uri
+                                                if (autoOpenPlayer && playingUri != demo.uri) selectedPlayerUri = demo.uri
                                                 playDemo(demo.uri)
                                             }) {
                                                 Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
