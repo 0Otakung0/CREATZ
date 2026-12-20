@@ -1024,7 +1024,22 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         project.songs.asSequence().flatMap { song ->
                             song.demos.asSequence().map { demo -> Triple(project, song, demo) }
                         }
-                    }.firstOrNull { it.third.uri == activeDemoUri }
+                    }.firstOrNull { it.third.uri == activeDemoUri } ?: activeDemoUri?.let { uri ->
+                        val mediaItem = player?.currentMediaItem?.takeIf {
+                            it.localConfiguration?.uri?.toString() == uri
+                        }
+                        val title = mediaItem?.mediaMetadata?.title?.toString()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: Uri.parse(uri).lastPathSegment?.takeIf { it.isNotBlank() }
+                            ?: "Audio file"
+                        val album = mediaItem?.mediaMetadata?.albumTitle?.toString()
+                            ?.takeIf { it.isNotBlank() } ?: "External audio"
+                        Triple(
+                            Project(name = album, genre = "", concept = ""),
+                            Song(name = title),
+                            DemoVersion(name = title, uri = uri)
+                        )
+                    }
                     if (activeDemo != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
