@@ -6,6 +6,7 @@ import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BeatSenseIntegrationTest {
@@ -219,4 +220,26 @@ class BeatSenseIntegrationTest {
         assertTrue("Aliased high-frequency energy should be attenuated; RMS was $rms", rms < 0.2)
         assertEquals(targetRate, count)
     }
+    @Test fun analysisComponentsRejectInvalidConfigurationInsteadOfFailingLater() {
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector(0) }
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector(11025, 0.0) }
+        assertThrows(IllegalArgumentException::class.java) { KeyDetector(0) }
+        assertThrows(IllegalArgumentException::class.java) { KeyDetector(11025, -1.0) }
+        assertThrows(IllegalArgumentException::class.java) { TrackAnalyzer(0) }
+        assertThrows(IllegalArgumentException::class.java) { TrackAnalyzer(11025, 160.0, 80.0) }
+    }
+
+    @Test fun tempoHelpersRejectInvalidRangesAndValues() {
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector.fold(0.0, 80.0, 160.0) }
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector.fold(120.0, 0.0, 160.0) }
+        assertThrows(IllegalArgumentException::class.java) { TempoDetector(11025).estimate(160.0, 80.0) }
+    }
+
+    @Test fun fftRejectsBuffersShorterThanItsConfiguredSize() {
+        val fft = Fft(8)
+        assertThrows(IllegalArgumentException::class.java) {
+            fft.transform(DoubleArray(7), DoubleArray(8))
+        }
+    }
+
 }
