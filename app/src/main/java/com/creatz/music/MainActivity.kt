@@ -436,14 +436,16 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     }
             }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Audio file"
+            val externalMetadata = MediaMetadata.Builder()
+                .setTitle(displayName)
+                .setDisplayTitle(displayName)
+                .setArtist("CREATZ")
+                .setAlbumTitle("External audio")
+                .setIsPlayable(true)
+                .build()
             MediaItem.Builder()
                 .setUri(uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(displayName)
-                        .setArtist("CREATZ")
-                        .build()
-                )
+                .setMediaMetadata(externalMetadata)
                 .build()
         }
         val firstUri = incomingAudioUris.first()
@@ -503,11 +505,18 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
             }
         }.firstOrNull { it.third.uri == uri }
 
-        val metadata = MediaMetadata.Builder()
+        val metadataBuilder = MediaMetadata.Builder()
             .setTitle(details?.third?.name ?: "CREATZ Demo")
-            .setArtist("Unknown")
+            .setDisplayTitle(details?.third?.name ?: "CREATZ Demo")
+            .setArtist(details?.first?.name ?: "CREATZ")
             .setAlbumTitle(details?.first?.name ?: "CREATZ")
-            .build()
+            .setIsPlayable(true)
+        details?.first?.coverUri
+            ?.takeIf { it.isNotBlank() }
+            ?.let { coverUri ->
+                metadataBuilder.setArtworkUri(Uri.parse(coverUri))
+            }
+        val metadata = metadataBuilder.build()
         val item = MediaItem.Builder()
             .setUri(Uri.parse(uri))
             .setMediaMetadata(metadata)
