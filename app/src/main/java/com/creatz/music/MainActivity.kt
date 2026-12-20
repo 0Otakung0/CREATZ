@@ -1205,9 +1205,9 @@ private fun CREATZMainContent(
                     if (activeDemo != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF),
+                            color = if (isDarkMode) Color(0xB5221F29) else Color(0xA6FFFFFF),
                             shape = RoundedCornerShape(30.dp),
-                            border = BorderStroke(1.dp, glassBorder),
+                            border = BorderStroke(1.dp, if (isDarkMode) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.82f)),
                             tonalElevation = 0.dp,
                             shadowElevation = 12.dp
                         ) {
@@ -1263,9 +1263,9 @@ private fun CREATZMainContent(
                         }
                     }
                     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF), shape = RoundedCornerShape(34.dp),
-                        border = BorderStroke(1.dp, glassBorder), shadowElevation = 14.dp) {
-                        Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f))))
+                        color = if (isDarkMode) Color(0xB5221F29) else Color(0xA6FFFFFF), shape = RoundedCornerShape(34.dp),
+                        border = BorderStroke(1.dp, if (isDarkMode) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.82f)), shadowElevation = 18.dp) {
+                        Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = if (isDarkMode) 0.16f else 0.38f), Color.White.copy(alpha = if (isDarkMode) 0.045f else 0.12f))))
                             .padding(horizontal = 7.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
