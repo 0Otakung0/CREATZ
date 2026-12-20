@@ -29,6 +29,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -640,7 +644,11 @@ private fun CREATZMainContent(
     }
 
     fun save() {
-        prefs.edit().putString("projects", serializeProjects(projects)).apply()
+        val snapshot = projects
+        backupExecutor.execute {
+            val serialized = serializeProjects(snapshot)
+            prefs.edit().putString("projects", serialized).apply()
+        }
     }
 
     fun reorderTrack(projectIndex: Int, fromIndex: Int, toIndex: Int) {
@@ -2026,11 +2034,21 @@ private fun CREATZMainContent(
             }
             Dialog(
                 onDismissRequest = { selectedPlayerUri = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
+                SideEffect {
+                    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+                    window?.let {
+                        WindowCompat.setDecorFitsSystemWindows(it, false)
+                        WindowInsetsControllerCompat(it, it.decorView).apply {
+                            hide(WindowInsetsCompat.Type.systemBars())
+                            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        }
+                    }
+                }
                 Surface(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp),
-                    shape = RoundedCornerShape(30.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(0.dp),
                     color = Color(0xFF111019)
                 ) {
                     Box(Modifier.fillMaxSize()) {
@@ -2358,8 +2376,18 @@ private fun CREATZMainContent(
                 val activeIndex = lines.indexOfLast { it.startMs != null && it.startMs <= playerPosition.toLong() }
                 Dialog(
                     onDismissRequest = { showLyricsScreen = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
                 ) {
+                    SideEffect {
+                        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+                        window?.let {
+                            WindowCompat.setDecorFitsSystemWindows(it, false)
+                            WindowInsetsControllerCompat(it, it.decorView).apply {
+                                hide(WindowInsetsCompat.Type.systemBars())
+                                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            }
+                        }
+                    }
                     Box(Modifier.fillMaxSize().background(Color(0xFF100E15))) {
                         lyricEntry.first.coverUri.takeIf { it.isNotBlank() }?.let { uri ->
                             CoverArt(uri, Modifier.fillMaxSize().blur(38.dp))
@@ -2367,7 +2395,7 @@ private fun CREATZMainContent(
                         Box(Modifier.fillMaxSize().background(
                             Brush.verticalGradient(listOf(Color(0xB90D0B12), Color(0xD916111D), Color(0xF5100E15)))
                         ))
-                        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp)) {
+                        Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 26.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { showLyricsScreen = false }) {
                                     Icon(Icons.Default.KeyboardArrowDown, "Back to player", tint = Color.White)
