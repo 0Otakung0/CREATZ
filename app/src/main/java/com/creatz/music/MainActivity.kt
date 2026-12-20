@@ -1082,14 +1082,6 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     }
                 }
             },
-            floatingActionButton = {
-                if (page == 1) {
-                    FloatingActionButton(
-                        onClick = { projectKind = "Album"; showDialog = true },
-                        containerColor = accent
-                    ) { Icon(Icons.Default.Add, "Create release") }
-                }
-            }
         ) { pad ->
             Column(
                 Modifier.fillMaxSize().padding(pad)
@@ -1116,7 +1108,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf("Album" to Icons.Default.Album, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
-                                Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; showDialog = true },
+                                Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; page = 1 },
                                     color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
                                     Row(Modifier.fillMaxSize().background(glassFill).padding(horizontal = 15.dp),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
