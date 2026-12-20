@@ -1873,19 +1873,7 @@ private fun CREATZMainContent(
                         Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
-                        OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
-                        OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
-                        Text("RELEASE STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            releaseStages.forEach { stage ->
-                                FilterChip(
-                                    selected = editReleaseStage == stage,
-                                    onClick = { editReleaseStage = stage },
-                                    label = { Text(stage) }
-                                )
-                            }
-                        }
+                        // Keep artwork controls at the top of Edit Release for quick access.
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CoverArt(editReleaseCoverUri, Modifier.size(84.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1918,6 +1906,19 @@ private fun CREATZMainContent(
                             }
                         }
                         Text("Choose an image from your device's photo library.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
+                        OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
+                        OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
+                        Text("RELEASE STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            releaseStages.forEach { stage ->
+                                FilterChip(
+                                    selected = editReleaseStage == stage,
+                                    onClick = { editReleaseStage = stage },
+                                    label = { Text(stage) }
+                                )
+                            }
+                        }
                     }
                 },
                 confirmButton = {
