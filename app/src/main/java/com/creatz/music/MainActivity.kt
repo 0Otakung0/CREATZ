@@ -2029,14 +2029,24 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val canGoPrevious = if (currentIndex >= 0) {
+                                    currentIndex > 0
+                                } else {
+                                    val controller = player
+                                    controller != null && controller.currentMediaItemIndex > 0
+                                }
                                 IconButton(
                                     onClick = {
-                                        allDemos.getOrNull(currentIndex - 1)?.let {
-                                            selectedPlayerUri = it.third.uri
-                                            playDemo(it.third.uri)
+                                        if (currentIndex >= 0) {
+                                            allDemos.getOrNull(currentIndex - 1)?.let {
+                                                selectedPlayerUri = it.third.uri
+                                                playDemo(it.third.uri)
+                                            }
+                                        } else {
+                                            player?.seekToPreviousMediaItem()
                                         }
                                     },
-                                    enabled = currentIndex > 0,
+                                    enabled = canGoPrevious,
                                     modifier = Modifier.size(54.dp)
                                 ) {
                                     Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(35.dp),
@@ -2055,14 +2065,25 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         tint = Color.White
                                     )
                                 }
+                                val canGoNext = if (currentIndex >= 0) {
+                                    currentIndex < allDemos.lastIndex
+                                } else {
+                                    val controller = player
+                                    controller != null &&
+                                        controller.currentMediaItemIndex < controller.mediaItemCount - 1
+                                }
                                 IconButton(
                                     onClick = {
-                                        allDemos.getOrNull(currentIndex + 1)?.let {
-                                            selectedPlayerUri = it.third.uri
-                                            playDemo(it.third.uri)
+                                        if (currentIndex >= 0) {
+                                            allDemos.getOrNull(currentIndex + 1)?.let {
+                                                selectedPlayerUri = it.third.uri
+                                                playDemo(it.third.uri)
+                                            }
+                                        } else {
+                                            player?.seekToNextMediaItem()
                                         }
                                     },
-                                    enabled = currentIndex >= 0 && currentIndex < allDemos.lastIndex,
+                                    enabled = canGoNext,
                                     modifier = Modifier.size(54.dp)
                                 ) {
                                     Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(35.dp),
