@@ -12,7 +12,6 @@ import com.creatz.music.analysis.Fft
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
@@ -98,7 +97,7 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
             }
             ring[writeIndex] = (mono / channels).coerceIn(-1f, 1f)
             writeIndex = (writeIndex + 1) % FFT_SIZE
-            samplesSeen++
+            samplesSeen = (samplesSeen + 1).coerceAtMost(FFT_SIZE)
             samplesSinceTransform++
 
             if (samplesSeen >= FFT_SIZE && samplesSinceTransform >= HOP_SIZE) {
