@@ -1185,21 +1185,19 @@ private fun CREATZMainContent(
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         .orEmpty()
                     val content = ctx.contentResolver.openInputStream(uri)?.use { source ->
-                        source.bufferedReader(Charsets.UTF_8).use { reader ->
-                            val text = StringBuilder()
-                            val buffer = CharArray(8 * 1024)
-                            var count = reader.read(buffer)
-                            while (count >= 0) {
-                                if (count > 0) {
-                                    if (text.length.toLong() + count > 1_048_576L) {
-                                        throw IllegalStateException("Lyrics file is larger than 1 MB.")
-                                    }
-                                    text.append(buffer, 0, count)
+                        val bytes = ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        var count = source.read(buffer)
+                        while (count >= 0) {
+                            if (count > 0) {
+                                if (bytes.size().toLong() + count > 1_048_576L) {
+                                    throw IllegalStateException("Lyrics file is larger than 1 MB.")
                                 }
-                                count = reader.read(buffer)
+                                bytes.write(buffer, 0, count)
                             }
-                            text.toString()
+                            count = source.read(buffer)
                         }
+                        bytes.toString(Charsets.UTF_8.name())
                     } ?: throw IllegalStateException("Could not read this lyrics file.")
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
