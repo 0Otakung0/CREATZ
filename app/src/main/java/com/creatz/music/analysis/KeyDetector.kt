@@ -27,6 +27,13 @@ import kotlin.math.sqrt
  */
 class KeyDetector(inputRate: Int, memorySeconds: Double = 30.0) {
 
+    init {
+        require(inputRate >= 8000) { "Input sample rate must be at least 8 kHz." }
+        require(memorySeconds.isFinite() && memorySeconds >= 0.0) {
+            "Key memory duration must be finite and non-negative."
+        }
+    }
+
     data class Estimate(
         /** Pitch class of the tonic, 0 = C … 11 = B. */
         val tonic: Int,
@@ -99,6 +106,7 @@ class KeyDetector(inputRate: Int, memorySeconds: Double = 30.0) {
 
     /** Feed 16-bit PCM mono samples as they arrive. */
     fun feed(samples: ShortArray, count: Int) {
+        require(count in 0..samples.size) { "Sample count must fit the supplied PCM buffer." }
         for (i in 0 until count) {
             var x = samples[i] / 32768.0
             var s = 0

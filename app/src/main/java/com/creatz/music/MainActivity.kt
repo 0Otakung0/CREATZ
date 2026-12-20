@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -72,6 +73,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -198,11 +200,32 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
     return arr.toString()
 }
 
+internal fun normalizeSessionPage(savedPage: Int): Int = when (savedPage) {
+    0, 1, 2, 4 -> savedPage
+    else -> 0
+}
+
+internal fun normalizeProjectSelection(savedIndex: Int, projectCount: Int): Int =
+    savedIndex.takeIf { it in 0 until projectCount } ?: -1
+
+internal fun normalizeTrackSelection(savedIndex: Int, projects: List<Project>, projectIndex: Int): Int =
+    if (projectIndex in projects.indices) {
+        savedIndex.takeIf { it in projects[projectIndex].songs.indices } ?: -1
+    } else {
+        -1
+    }
+
 class MainActivity : ComponentActivity() {
     private var incomingAudioUris by mutableStateOf<List<Uri>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Match the Android navigation area to the app canvas to avoid a white strip below the dock.
+        window.statusBarColor = android.graphics.Color.rgb(17, 16, 21)
+        window.navigationBarColor = android.graphics.Color.rgb(13, 12, 17)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
         incomingAudioUris = extractAudioUris(intent)
         setContent { CREATZ(incomingAudioUris) { incomingAudioUris = emptyList() } }
     }
@@ -258,6 +281,23 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
         background = bg, onBackground = warmWhite, surface = card, onSurface = warmWhite,
         surfaceVariant = Color(0xFFF0F0F3), onSurfaceVariant = muted
     )) {
+        SideEffect {
+            val window = (context as? ComponentActivity)?.window
+            if (window != null) {
+                val transparentBars = android.os.Build.VERSION.SDK_INT >= 29
+                if (transparentBars) WindowCompat.setDecorFitsSystemWindows(window, false)
+                window.statusBarColor = if (transparentBars) android.graphics.Color.TRANSPARENT
+                    else if (isDarkMode) android.graphics.Color.rgb(16, 16, 20)
+                    else android.graphics.Color.rgb(247, 247, 249)
+                window.navigationBarColor = if (transparentBars) android.graphics.Color.TRANSPARENT
+                    else if (isDarkMode) android.graphics.Color.rgb(13, 12, 17)
+                    else android.graphics.Color.rgb(240, 240, 244)
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDarkMode
+                    isAppearanceLightNavigationBars = !isDarkMode
+                }
+            }
+        }
         if (showSplash) CREATZLoadingScreen()
         else CREATZMainContent(
             incomingAudioUris,
@@ -344,6 +384,8 @@ private fun CREATZMainContent(
     val glassBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0x14000000)
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var persistenceError by remember { mutableStateOf<String?>(null) }
 
     fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
 
@@ -354,7 +396,7 @@ private fun CREATZMainContent(
     var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
     var shuffleEnabled by remember { mutableStateOf(prefs.getBoolean("setting_shuffle", false)) }
     var page by remember {
-        mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 3))
+        mutableIntStateOf(normalizeSessionPage(prefs.getInt("session_page", 0)))
     }
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
@@ -372,8 +414,20 @@ private fun CREATZMainContent(
     }
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
-    var opened by remember { mutableIntStateOf(prefs.getInt("session_opened_project", -1)) }
-    var selectedTrack by remember { mutableIntStateOf(prefs.getInt("session_selected_track", -1)) }
+    var opened by remember {
+        mutableIntStateOf(normalizeProjectSelection(prefs.getInt("session_opened_project", -1), projects.size))
+    }
+    var selectedTrack by remember {
+        mutableIntStateOf(normalizeTrackSelection(prefs.getInt("session_selected_track", -1), projects, opened))
+    }
+    LaunchedEffect(projects) {
+        if (opened !in projects.indices) {
+            opened = -1
+            selectedTrack = -1
+        } else if (selectedTrack !in projects[opened].songs.indices) {
+            selectedTrack = -1
+        }
+    }
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
     }
@@ -471,6 +525,44 @@ private fun CREATZMainContent(
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val persistenceExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    // Coalesce rapid edits while keeping serialization off the UI thread.
+    // A failed write is surfaced in the UI so project changes are never silently lost.
+    val projectSaver = remember(persistenceExecutor, prefs) {
+        CoalescingSaver<List<Project>>(
+            executor = persistenceExecutor,
+            persist = { snapshot ->
+                check(prefs.edit().putString("projects", serializeProjects(snapshot)).commit()) { "Could not persist project snapshot." }
+            },
+            onError = { error ->
+                android.util.Log.e("CREATZ", "Could not save project snapshot", error)
+                mainHandler.post {
+                    persistenceError = "Project save failed. Check available storage, then retry."
+                }
+            }
+        )
+    }
+    LaunchedEffect(persistenceError) {
+        val message = persistenceError ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = "Retry",
+            withDismissAction = true,
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) projectSaver.submit(projects)
+        persistenceError = null
+    }
+
+    // Release the app's background workers when this screen leaves composition.
+    // shutdown() lets already-running file operations finish without accepting new work.
+    DisposableEffect(backupExecutor, lyricsExecutor, analysisExecutor, persistenceExecutor) {
+        onDispose {
+            backupExecutor.shutdown()
+            lyricsExecutor.shutdown()
+            analysisExecutor.shutdown()
+            persistenceExecutor.shutdown()
+        }
+    }
 
     val controllerFuture = remember(ctx) {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
@@ -560,11 +652,13 @@ private fun CREATZMainContent(
         }
 
         playbackMessage = null
-        if (activeDemoUri == uri && controller.currentMediaItem != null) {
+        if (activeDemoUri == uri && controller.currentMediaItem != null &&
+            controller.playbackState != Player.STATE_IDLE) {
             if (controller.isPlaying) {
                 controller.pause()
                 playingUri = null
             } else {
+                if (controller.playbackState == Player.STATE_ENDED) controller.seekTo(0L)
                 controller.play()
                 playingUri = uri
             }
@@ -640,6 +734,11 @@ private fun CREATZMainContent(
                     playingUri = if (controller.isPlaying) currentUri else null
                 }
 
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    playingUri = null
+                    playbackMessage = "Playback failed: ${error.errorCodeName}"
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
                         // The queue advances automatically in order; only clear the
@@ -664,11 +763,7 @@ private fun CREATZMainContent(
     }
 
     fun save() {
-        val snapshot = projects
-        persistenceExecutor.execute {
-            val serialized = serializeProjects(snapshot)
-            prefs.edit().putString("projects", serialized).apply()
-        }
+        projectSaver.submit(projects)
     }
 
     fun reorderTrack(projectIndex: Int, fromIndex: Int, toIndex: Int) {
@@ -709,13 +804,15 @@ private fun CREATZMainContent(
     }
 
     fun startAnalysis(uri: String, showDialog: Boolean = true) {
-        if (analysisStates[uri] == "Analyzing…") return
         if (showDialog) {
             analyzingUri = uri
             analysisBusy = true
-            analysisResult = null
+            analysisResult = analysisResults[uri]
             analysisError = null
         }
+        // A manual request can arrive while auto-analysis is already queued or running.
+        // Open the existing task's result dialog instead of silently ignoring the tap.
+        if (analysisStates[uri] == "Analyzing…") return
         analysisStates[uri] = "Analyzing…"
         analysisResults.remove(uri)
         analysisExecutor.execute {
@@ -758,13 +855,41 @@ private fun CREATZMainContent(
         }
     }
 
-    LaunchedEffect(activeDemoUri, player) {
-        while (activeDemoUri != null) {
-            val controller = player
-            playerPosition = runCatching { controller?.currentPosition?.toInt() ?: 0 }.getOrDefault(0)
-            playerDuration = runCatching { (controller?.duration ?: 0L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }.getOrDefault(0)
-            playingUri = if (controller?.isPlaying == true) activeDemoUri else null
-            delay(400)
+    LaunchedEffect(analyzingUri) {
+        val uri = analyzingUri ?: return@LaunchedEffect
+        while (analysisStates[uri] == "Analyzing…") delay(100)
+        if (analyzingUri == uri) {
+            analysisResults[uri]?.let {
+                analysisResult = it
+                analysisError = null
+            } ?: run {
+                analysisError = analysisStates[uri] ?: "Could not analyze this audio file."
+            }
+            analysisBusy = false
+        }
+    }
+
+    LaunchedEffect(activeDemoUri, player, playingUri) {
+        val uri = activeDemoUri ?: return@LaunchedEffect
+        val controller = player ?: return@LaunchedEffect
+        fun updateDuration() {
+            playerDuration = runCatching {
+                controller.duration.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }.getOrDefault(0)
+        }
+        if (controller.isPlaying) {
+            while (activeDemoUri == uri && controller.isPlaying) {
+                playerPosition = runCatching {
+                    controller.currentPosition.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                }.getOrDefault(0)
+                updateDuration()
+                delay(250)
+            }
+        } else {
+            updateDuration()
+            playerPosition = if (controller.playbackState == Player.STATE_ENDED) 0 else runCatching {
+                controller.currentPosition.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }.getOrDefault(0)
         }
     }
 
@@ -787,14 +912,7 @@ private fun CREATZMainContent(
     var editReleaseStage by remember { mutableStateOf("Concept") }
     var newProjectStage by remember { mutableStateOf("Concept") }
 
-    DisposableEffect(backupExecutor, lyricsExecutor, analysisExecutor, persistenceExecutor) {
-        onDispose {
-            backupExecutor.shutdown()
-            lyricsExecutor.shutdown()
-            analysisExecutor.shutdown()
-            persistenceExecutor.shutdown()
-        }
-    }
+
 
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -879,6 +997,7 @@ private fun CREATZMainContent(
             backupExecutor.execute {
                 val extracted = mutableMapOf<String, String>()
                 val createdFiles = mutableListOf<File>()
+                val retainedFiles = mutableSetOf<String>()
                 var restoreCommitted = false
                 try {
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
@@ -942,7 +1061,10 @@ private fun CREATZMainContent(
                     for (i in 0 until restoredProjects.length()) {
                         val projectObject = restoredProjects.getJSONObject(i)
                         val coverPath = projectObject.optString("coverBackupPath")
-                        extracted[coverPath]?.let { projectObject.put("coverUri", Uri.fromFile(File(it)).toString()) }
+                        extracted[coverPath]?.let {
+                            retainedFiles += it
+                            projectObject.put("coverUri", Uri.fromFile(File(it)).toString())
+                        }
                         projectObject.remove("coverBackupPath")
                         val songs = projectObject.optJSONArray("songs") ?: JSONArray()
                         for (j in 0 until songs.length()) {
@@ -953,6 +1075,7 @@ private fun CREATZMainContent(
                                 val audioPath = demo.optString("backupPath")
                                 val restoredFile = extracted[audioPath]
                                 if (restoredFile != null) {
+                                    retainedFiles += restoredFile
                                     demo.put("uri", Uri.fromFile(File(restoredFile)).toString())
                                     demo.remove("backupPath")
                                     validDemos.put(demo)
@@ -969,7 +1092,6 @@ private fun CREATZMainContent(
                     // Restored media lives in dedicated directories. Once the new library is
                     // committed, remove old restore files and duplicate ZIP entries that are
                     // not referenced by the newly restored projects.
-                    val retainedFiles = extracted.values.toSet()
                     listOf(audioDirectory, imageDirectory).forEach { directory ->
                         runCatching {
                             directory.listFiles()?.forEach { file ->
@@ -979,10 +1101,19 @@ private fun CREATZMainContent(
                     }
                     mainHandler.post {
                         projects = parseProjects(restoredJson)
+                        // A queued pre-restore save must never overwrite the restored library.
+                        // Submit the restored snapshot after the UI state is replaced so the
+                        // single persistence worker writes it last.
+                        save()
                         opened = -1
+                        selectedTrack = -1
+                        editingTrack = -1
                         page = 0
                         compareA = null
                         compareB = null
+                        selectedPlayerUri = null
+                        showLyricsScreen = false
+                        showQueueScreen = false
                         stopPlayback()
                         backupBusy = false
                         backupMessage = "Restore complete. ${projects.size} release(s) recovered."
@@ -1019,8 +1150,46 @@ private fun CREATZMainContent(
                         inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
-                    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                        ?: throw IllegalStateException("The selected image could not be decoded.")
+                    val decoded = ctx.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, options)
+                    } ?: throw IllegalStateException("The selected image could not be decoded.")
+
+                    // Camera photos commonly store rotation in EXIF instead of pixel data.
+                    // Apply it before the crop UI so the preview and saved cover have the same orientation.
+                    val orientation = runCatching {
+                        ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            android.media.ExifInterface(input).getAttributeInt(
+                                android.media.ExifInterface.TAG_ORIENTATION,
+                                android.media.ExifInterface.ORIENTATION_NORMAL
+                            )
+                        } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+                    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+                    val matrix = android.graphics.Matrix()
+                    when (orientation) {
+                        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                            matrix.setRotate(90f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                            matrix.setRotate(-90f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+                    }
+                    val oriented = if (orientation == android.media.ExifInterface.ORIENTATION_NORMAL ||
+                        orientation == android.media.ExifInterface.ORIENTATION_UNDEFINED) {
+                        decoded
+                    } else {
+                        runCatching {
+                            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                        }.getOrElse { decoded }
+                    }
+                    if (oriented !== decoded) decoded.recycle()
+                    oriented
                 }
                 mainHandler.post {
                     artworkBusy = false
@@ -1064,6 +1233,9 @@ private fun CREATZMainContent(
                 }
             }
         } else {
+            // CreateDocument returns null when the user cancels the Save As sheet.
+            // Release the busy state so the editor remains usable and can be retried.
+            metadataBusy = false
             tempFile?.delete()
             pendingMetadataFile = null
             pendingMetadataUri = null
@@ -1082,26 +1254,24 @@ private fun CREATZMainContent(
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         .orEmpty()
                     val content = ctx.contentResolver.openInputStream(uri)?.use { source ->
-                        source.bufferedReader(Charsets.UTF_8).use { reader ->
-                            val text = StringBuilder()
-                            val buffer = CharArray(8 * 1024)
-                            var count = reader.read(buffer)
-                            while (count >= 0) {
-                                if (count > 0) {
-                                    if (text.length.toLong() + count > 1_048_576L) {
-                                        throw IllegalStateException("Lyrics file is larger than 1 MB.")
-                                    }
-                                    text.append(buffer, 0, count)
+                        val bytes = ByteArrayOutputStream()
+                        val buffer = ByteArray(8 * 1024)
+                        var count = source.read(buffer)
+                        while (count >= 0) {
+                            if (count > 0) {
+                                if (bytes.size().toLong() + count > 1_048_576L) {
+                                    throw IllegalStateException("Lyrics file is larger than 1 MB.")
                                 }
-                                count = reader.read(buffer)
+                                bytes.write(buffer, 0, count)
                             }
-                            text.toString()
+                            count = source.read(buffer)
                         }
+                        bytes.toString(Charsets.UTF_8.name())
                     } ?: throw IllegalStateException("Could not read this lyrics file.")
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
                         extension == "qrc" -> "QRC"
-                        extension == "lrc" || Regex("(?m)^\\s*\\[\\d{1,2}:\\d{2}").containsMatchIn(content) -> "LRC"
+                        extension == "lrc" || Regex("(?m)^\\s*\\[\\d+:\\d{2}").containsMatchIn(content) -> "LRC"
                         extension in listOf("ttml", "ttlm", "xml") || content.contains("<tt", ignoreCase = true) -> "TTML"
                         else -> "Plain Text"
                     }
@@ -1160,6 +1330,7 @@ private fun CREATZMainContent(
 
     Scaffold(
             containerColor = bg,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 Column(
                     Modifier.fillMaxWidth()
@@ -2045,11 +2216,61 @@ private fun CREATZMainContent(
                 onDismissRequest = { selectedPlayerUri = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
+                // Reuse drawing resources across frames to keep the edge visualizer allocation-light.
+                val edgePath = remember { androidx.compose.ui.graphics.Path() }
+                val activeEdgeBrush = remember {
+                    Brush.sweepGradient(
+                        listOf(
+                            accent.copy(alpha = 0.30f),
+                            violet.copy(alpha = 0.285f),
+                            Color(0xFFFF8AB5).copy(alpha = 0.30f),
+                            Color(0xFF9C8BFF).copy(alpha = 0.27f),
+                            accent.copy(alpha = 0.30f)
+                        )
+                    )
+                }
+                val idleEdgeBrush = remember {
+                    Brush.sweepGradient(
+                        listOf(
+                            accent.copy(alpha = 0.055f),
+                            violet.copy(alpha = 0.052f),
+                            Color(0xFFFF8AB5).copy(alpha = 0.055f),
+                            Color(0xFF9C8BFF).copy(alpha = 0.05f),
+                            accent.copy(alpha = 0.055f)
+                        )
+                    )
+                }
                 val playerDialogView = LocalView.current
                 SideEffect {
                     val window = (playerDialogView.parent as? DialogWindowProvider)?.window
                     window?.let {
                         WindowCompat.setDecorFitsSystemWindows(it, false)
+                        it.setBackgroundDrawableResource(android.R.color.transparent)
+                        it.statusBarColor = android.graphics.Color.TRANSPARENT
+                        it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                        // Compose Dialog windows are normally centered inside the app's
+                        // content frame. Force the player window to start at screen origin
+                        // so no strip of the Home screen remains above the player.
+                        it.addFlags(
+                            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        )
+                        val statusBarResource = it.context.resources.getIdentifier(
+                            "status_bar_height", "dimen", "android"
+                        )
+                        val statusBarInset = if (statusBarResource != 0) {
+                            it.context.resources.getDimensionPixelSize(statusBarResource)
+                        } else 0
+                        it.attributes = it.attributes.apply {
+                            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                            x = 0
+                            // Dialog windows can retain the app content's status-bar origin
+                            // even in immersive mode. Compensate for that inset explicitly.
+                            y = -statusBarInset
+                            layoutInDisplayCutoutMode =
+                                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        }
+                        it.decorView.setPadding(0, 0, 0, 0)
                         it.setLayout(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -2074,15 +2295,59 @@ private fun CREATZMainContent(
                     shape = RoundedCornerShape(0.dp),
                     color = Color(0xFF111019)
                 ) {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().drawWithContent {
+                        // Observe the animation tick in the draw phase, not composition,
+                        // so 60 Hz visualizer updates do not recompose the entire screen.
+                        @Suppress("UNUSED_VARIABLE") val frameTick = visualizerFrame
+                        drawContent()
+                        val edgeActive = playingUri != null && playingUri == selectedPlayerUri
+                        val edgeInset = 5.dp.toPx()
+                        val edgeTravel = 15.dp.toPx()
+                        edgePath.reset()
+                        visualizerBars.indices.forEach { index ->
+                            val level = if (edgeActive) visualizerBars[index].coerceIn(0f, 1f) else 0f
+                            val displacement = level * edgeTravel
+                            val pointX: Float
+                            val pointY: Float
+                            when (index) {
+                                in 0..7 -> {
+                                    val fraction = index / 7f
+                                    pointX = size.width * fraction
+                                    pointY = edgeInset + displacement
+                                }
+                                in 8..15 -> {
+                                    val fraction = (index - 8) / 7f
+                                    pointX = size.width - edgeInset - displacement
+                                    pointY = size.height * fraction
+                                }
+                                in 16..23 -> {
+                                    val fraction = (index - 16) / 7f
+                                    pointX = size.width * (1f - fraction)
+                                    pointY = size.height - edgeInset - displacement
+                                }
+                                else -> {
+                                    val fraction = (index - 24) / 7f
+                                    pointX = edgeInset + displacement
+                                    pointY = size.height * (1f - fraction)
+                                }
+                            }
+                            if (index == 0) edgePath.moveTo(pointX, pointY)
+                            else edgePath.lineTo(pointX, pointY)
+                        }
+                        edgePath.close()
+                        val edgeBrush = if (edgeActive) activeEdgeBrush else idleEdgeBrush
+                        drawPath(edgePath, edgeBrush, style = Stroke(width = 20.dp.toPx()))
+                        drawPath(edgePath, edgeBrush, style = Stroke(width = 5.dp.toPx()))
+                        drawPath(edgePath, edgeBrush, style = Stroke(width = 1.5.dp.toPx()))
+                    }) {
                         current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
-                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp))
+                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp), maxDecodeSize = 512)
                         }
                         Column(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(listOf(Color(0xD9302638), Color(0xD917141E), Color(0xE0100F18)))
                             ).verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(start = 16.dp, top = 112.dp, end = 16.dp, bottom = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2110,54 +2375,6 @@ private fun CREATZMainContent(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(18.dp)) {
-                                        // Multi-layer ambient halo follows the live FFT energy around the artwork.
-                                        val active = playingUri != null && playingUri == selectedPlayerUri
-                                        var totalEnergy = 0f
-                                        var peakEnergy = 0f
-                                        if (active) {
-                                            for (band in visualizerBars.indices) {
-                                                val value = visualizerBars[band].coerceIn(0f, 1f)
-                                                totalEnergy += value
-                                                if (value > peakEnergy) peakEnergy = value
-                                            }
-                                        }
-                                        val averageEnergy = if (active) totalEnergy / visualizerBars.size else 0f
-                                        val energy = (averageEnergy * 1.8f + peakEnergy * 0.42f)
-                                            .coerceIn(0f, 1f)
-                                        val inset = 12.dp.toPx()
-                                        val bounds = Offset(inset, inset)
-                                        val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                                        val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
-                                        val haloBrush = Brush.sweepGradient(listOf(
-                                            accent.copy(alpha = 0.22f + energy * 0.52f),
-                                            violet.copy(alpha = 0.20f + energy * 0.48f),
-                                            Color(0xFFFF8AB5).copy(alpha = 0.24f + energy * 0.52f),
-                                            Color(0xFF9C8BFF).copy(alpha = 0.20f + energy * 0.48f),
-                                            accent.copy(alpha = 0.18f + energy * 0.42f)
-                                        ))
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (26f + energy * 14f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (14f + energy * 10f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (4f + energy * 5f).dp.toPx())
-                                        )
-                                    }
                                     if (current.first.coverUri.isNotBlank()) {
                                         CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(12.dp), RoundedCornerShape(26.dp))
                                     } else {
@@ -2335,55 +2552,7 @@ private fun CREATZMainContent(
                                 )
                                 PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—", dark = true)
                             }
-                            val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
-                                LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
-                            }
-                            if (current.second.lyrics.isNotBlank()) {
-                                val activeLyricIndex = lyricLines.indexOfLast { line ->
-                                    line.startMs != null && line.startMs <= playerPosition.toLong()
-                                }
-                                Spacer(Modifier.height(24.dp))
-                                Column(
-                                    Modifier.fillMaxWidth().background(Color(0xFF211E26), RoundedCornerShape(20.dp)).padding(18.dp)
-                                ) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("LYRICS", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.weight(1f))
-                                        Text(current.second.lyricsFormat, color = muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Spacer(Modifier.height(12.dp))
-                                    if (lyricLines.isEmpty()) {
-                                        Text("No readable lyric lines found.", color = muted)
-                                    } else {
-                                        lyricLines.forEachIndexed { index, line ->
-                                            val isActive = line.startMs != null && index == activeLyricIndex
-                                            Text(
-                                                line.text.ifBlank { "♪" },
-                                                color = if (isActive) Color.White else muted,
-                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                                style = if (isActive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                Spacer(Modifier.height(18.dp))
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Color(0x66302B3A),
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
-                                ) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text("NO LYRICS YET", color = Color(0xFFB9B4C2),
-                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Text("Add lyrics from Track details to see them here while listening.",
-                                            color = Color(0xFFB9B4C2), style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(top = 6.dp))
-                                    }
-                                }
-                            }
+                            // Lyrics are displayed in the dedicated full-screen Lyrics view only.
                             if (current.third.note.isNotBlank()) {
                                 Spacer(Modifier.height(16.dp))
                                 Surface(
@@ -2757,7 +2926,10 @@ private fun CREATZMainContent(
                 },
                 onCrop = { cropped ->
                     pendingArtworkCrop = null
-                    sourceBitmap.recycle()
+                    // createBitmap/createScaledBitmap may return the original instance when
+                    // the crop already covers a 1024×1024 source. Keep it alive until the
+                    // background JPEG write finishes in that case.
+                    if (cropped !== sourceBitmap) sourceBitmap.recycle()
                     artworkBusy = true
                     artworkError = null
                     backupExecutor.execute {
@@ -2957,9 +3129,9 @@ private fun PlayerInfoTile(modifier: Modifier, label: String, value: String, dar
         Column(Modifier.background(
             if (dark) Brush.linearGradient(listOf(Color(0x553C3548), Color(0x33201D29))) else themedGlass
         ).padding(16.dp)) {
-            Text(label, color = if (dark) Color(0xFFB9B4C2) else scheme.onSurfaceVariant,
+            Text(label, color = if (dark) Color.White else scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text(value, color = scheme.onSurface,
+            Text(value, color = if (dark) Color.White else scheme.onSurface,
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 6.dp), maxLines = 1)
         }
@@ -3025,8 +3197,18 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
 private fun CoverArt(
     uri: String,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp)
+    shape: Shape = RoundedCornerShape(12.dp),
+    maxDecodeSize: Int = 0
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(uri, maxDecodeSize, context) {
+        ImageRequest.Builder(context)
+            .data(if (uri.isNotBlank()) Uri.parse(uri) else null)
+            .apply {
+                if (maxDecodeSize > 0) size(maxDecodeSize, maxDecodeSize)
+            }
+            .build()
+    }
     Box(
         modifier
             .clip(shape)
@@ -3035,7 +3217,7 @@ private fun CoverArt(
     ) {
         if (uri.isNotBlank()) {
             AsyncImage(
-                model = Uri.parse(uri),
+                model = imageRequest,
                 contentDescription = "Album artwork",
                 modifier = Modifier.fillMaxSize().clip(shape),
                 contentScale = ContentScale.Crop

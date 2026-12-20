@@ -23,6 +23,13 @@ import kotlin.math.sqrt
  */
 class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
+    init {
+        require(inputRate >= 8000) { "Input sample rate must be at least 8 kHz." }
+        require(windowSeconds.isFinite() && windowSeconds in 0.01..120.0) {
+            "Analysis window must be a finite positive duration."
+        }
+    }
+
     data class Estimate(
         val bpm: Double,
         /** 0..1 — how clearly the rhythm stands out. */
@@ -52,7 +59,7 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
     private var decimAcc = 0f
     private var decimCount = 0
 
-    private val envCapacity = (windowSeconds * framesPerSecond).toInt()
+    private val envCapacity = (windowSeconds * framesPerSecond).toInt().coerceAtLeast(1)
     private val envelope = DoubleArray(envCapacity)
     private var envWrite = 0
     private var envCount = 0
@@ -75,6 +82,7 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
     /** Feed 16-bit PCM mono samples as they arrive from the microphone. */
     fun feed(samples: ShortArray, count: Int) {
+        require(count in 0..samples.size) { "Sample count must fit the supplied PCM buffer." }
         for (i in 0 until count) {
             val s = samples[i] / 32768f
             if (decimation == 2) {
@@ -140,6 +148,9 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
      * house track also "pulses" at 64), so the caller picks the musical range it expects.
      */
     fun estimate(rangeLow: Double = 80.0, rangeHigh: Double = 160.0): Estimate? {
+        require(rangeLow.isFinite() && rangeHigh.isFinite() && rangeLow > 0.0 && rangeLow < rangeHigh) {
+            "Tempo range must contain two finite positive bounds in ascending order."
+        }
         val n = envCount
         if (n < framesPerSecond * 4) return null
         val raw = envelopeSnapshot()
@@ -241,9 +252,31 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
         /** Brings a tempo into [low, high) by doubling or halving, e.g. 64 → 128 for a dance range. */
         fun fold(bpm: Double, low: Double, high: Double): Double {
+            require(bpm.isFinite() && bpm > 0.0) { "Tempo must be finite and positive." }
+            require(low.isFinite() && high.isFinite() && low > 0.0 && low < high) {
+                "Tempo range must contain two finite positive bounds in ascending order."
+            }
+            fun nearestBoundary(value: Double): Double =
+                if (kotlin.math.abs(ln(value / low)) <= kotlin.math.abs(ln(value / high))) {
+                    low
+                } else {
+                    Math.nextDown(high)
+                }
+
             var b = bpm
-            while (b < low) b *= 2
-            while (b >= high) b /= 2
+            while (b < low) {
+                val doubled = b * 2.0
+                // Some narrow ranges contain no octave-equivalent tempo (e.g. 120 BPM
+                // folded into 100..110). Stop at the nearest valid boundary instead of
+                // alternating forever between values below and above the range.
+                if (!doubled.isFinite() || doubled >= high) return nearestBoundary(doubled)
+                b = doubled
+            }
+            while (b >= high) {
+                val halved = b / 2.0
+                if (halved < low) return nearestBoundary(halved)
+                b = halved
+            }
             return b
         }
     }

@@ -24,8 +24,11 @@ import kotlin.math.pow
 internal fun smoothVisualizerBand(previous: Float, target: Float, deltaSeconds: Float): Float {
     val safePrevious = previous.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
     val safeTarget = target.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-    val perceptualTarget = safeTarget.pow(0.72f)
-    val timeConstant = if (perceptualTarget > safePrevious) 0.055f else 0.18f
+    // Boost quiet passages slightly and use a quicker attack so transients are visible.
+    val perceptualTarget = (safeTarget * 1.85f).coerceIn(0f, 1f).pow(0.72f)
+    // A slightly longer attack/release gives the halo a fluid, continuous bloom
+    // rather than a hard edge that jitters on individual FFT hops.
+    val timeConstant = if (perceptualTarget > safePrevious) 0.055f else 0.19f
     val delta = deltaSeconds.coerceIn(0.001f, 0.05f)
     val amount = (1f - exp(-delta / timeConstant)).coerceIn(0f, 1f)
     return (safePrevious + (perceptualTarget - safePrevious) * amount).coerceIn(0f, 1f)

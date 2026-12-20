@@ -11,15 +11,16 @@ data class LyricLine(
 
 object LyricsParser {
     fun parse(content: String, format: String): List<LyricLine> {
-        if (content.isBlank()) return emptyList()
+        val normalizedContent = content.removePrefix("\uFEFF")
+        if (normalizedContent.isBlank()) return emptyList()
         return runCatching {
             when (format.uppercase()) {
-                "LRC" -> parseLrc(content)
-                "QRC" -> parseQrc(content)
-                "TTML", "TTLM" -> parseTtml(content)
-                else -> parsePlainText(content)
+                "LRC" -> parseLrc(normalizedContent)
+                "QRC" -> parseQrc(normalizedContent)
+                "TTML", "TTLM" -> parseTtml(normalizedContent)
+                else -> parsePlainText(normalizedContent)
             }
-        }.getOrElse { parsePlainText(content) }
+        }.getOrElse { parsePlainText(normalizedContent) }
     }
 
     private fun parsePlainText(content: String): List<LyricLine> =
@@ -35,21 +36,40 @@ object LyricsParser {
      * word tags cleanly rather than displaying raw timing markup.
      */
     private fun parseQrc(content: String): List<LyricLine> {
-        val withoutWordTiming = content.replace(Regex("""<[^>]*>"""), "")
-        return parseLrc(withoutWordTiming)
+        // QQ-style QRC uses [offsetMs,durationMs] at the start of each line,
+        // while some exporters use the familiar LRC [mm:ss.xx] timestamp.
+        // Keep both variants supported so importing one does not break the other.
+        val qrcHeader = Regex("""^\s*\[(\d+)\s*,\s*\d+\](.*)$""")
+        val wordTiming = Regex("""<[^>]*>""")
+        val parsed = mutableListOf<LyricLine>()
+
+        content.lineSequence().forEach { rawLine ->
+            val match = qrcHeader.matchEntire(rawLine)
+            if (match != null) {
+                val startMs = match.groupValues[1].toLongOrNull()
+                val text = match.groupValues[2].replace(wordTiming, "").trim()
+                if (startMs != null && text.isNotBlank()) {
+                    parsed += LyricLine(startMs.coerceAtLeast(0L), text)
+                }
+            } else {
+                parsed += parseLrc(rawLine.replace(wordTiming, ""))
+            }
+        }
+        return parsed.sortedBy { it.startMs ?: Long.MAX_VALUE }
     }
 
     private fun parseLrc(content: String): List<LyricLine> {
-        val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+        val timestamp = Regex("""\[(\d+):(\d{2})(?:[.:](\d{1,3}))?]""")
         return content.lineSequence().flatMap { rawLine ->
             val matches = timestamp.findAll(rawLine).toList()
             if (matches.isEmpty()) {
                 emptyList()
             } else {
                 val lyric = rawLine.substring(matches.last().range.last + 1).trim()
-                matches.map { match ->
-                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
+                matches.mapNotNull { match ->
+                    val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                    val seconds = match.groupValues[2].toLongOrNull() ?: return@mapNotNull null
+                    if (seconds !in 0L..59L) return@mapNotNull null
                     val fraction = match.groupValues[3]
                     val millis = when (fraction.length) {
                         1 -> (fraction.toLongOrNull() ?: 0L) * 100L
@@ -57,7 +77,13 @@ object LyricsParser {
                         3 -> fraction.toLongOrNull() ?: 0L
                         else -> 0L
                     }
-                    LyricLine((minutes * 60L + seconds) * 1000L + millis, lyric)
+                    val timestamp = runCatching {
+                        Math.addExact(
+                            Math.multiplyExact(Math.addExact(Math.multiplyExact(minutes, 60L), seconds), 1000L),
+                            millis
+                        )
+                    }.getOrNull() ?: return@mapNotNull null
+                    LyricLine(timestamp, lyric)
                 }
             }
         }.sortedBy { it.startMs ?: Long.MAX_VALUE }.toList()
@@ -70,7 +96,6 @@ object LyricsParser {
         val lines = mutableListOf<LyricLine>()
         var inParagraph = false
         var paragraphStart: Long? = null
-        var paragraphEnd: Long? = null
         var paragraphText = StringBuilder()
 
         fun attribute(localName: String): String? {
@@ -91,10 +116,6 @@ object LyricsParser {
                     if (tagName.equals("p", ignoreCase = true)) {
                         inParagraph = true
                         paragraphStart = parseTtmlTime(attribute("begin"))
-                        paragraphEnd = parseTtmlTime(attribute("end"))
-                            ?: parseTtmlTime(attribute("dur"))?.let { duration ->
-                                paragraphStart?.plus(duration)
-                            }
                         paragraphText = StringBuilder()
                     }
                 }
@@ -109,7 +130,6 @@ object LyricsParser {
                         if (text.isNotBlank()) lines += LyricLine(paragraphStart, text)
                         inParagraph = false
                         paragraphStart = null
-                        paragraphEnd = null
                     }
                 }
             }
@@ -123,9 +143,11 @@ object LyricsParser {
         val input = value.trim()
         val clock = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d+))?""").matchEntire(input)
         if (clock != null) {
+            val hasHours = clock.groupValues[1].isNotEmpty()
             val hours = clock.groupValues[1].toLongOrNull() ?: 0L
             val minutes = clock.groupValues[2].toLongOrNull() ?: 0L
             val seconds = clock.groupValues[3].toLongOrNull() ?: 0L
+            if (seconds !in 0L..59L || (hasHours && minutes !in 0L..59L)) return null
             val fraction = clock.groupValues[4]
             val fractionMs = when {
                 fraction.isEmpty() -> 0L
@@ -133,12 +155,18 @@ object LyricsParser {
                 fraction.length == 2 -> (fraction.toLongOrNull() ?: 0L) * 10L
                 else -> (fraction.toLongOrNull() ?: 0L) * 100L
             }
-            return ((hours * 60L + minutes) * 60L + seconds) * 1000L + fractionMs
+            return runCatching {
+                Math.addExact(
+                    Math.multiplyExact(Math.addExact(Math.multiplyExact(Math.addExact(Math.multiplyExact(hours, 60L), minutes), 60L), seconds), 1000L),
+                    fractionMs
+                )
+            }.getOrNull()
         }
         val offset = Regex("""(\d+(?:\.\d+)?)(ms|s)""", RegexOption.IGNORE_CASE).matchEntire(input)
             ?: return null
         val amount = offset.groupValues[1].toDoubleOrNull() ?: return null
-        return (if (offset.groupValues[2].equals("ms", true)) amount else amount * 1000.0)
-            .toLong().coerceAtLeast(0L)
+        val milliseconds = if (offset.groupValues[2].equals("ms", true)) amount else amount * 1000.0
+        if (!milliseconds.isFinite() || milliseconds > Long.MAX_VALUE.toDouble()) return null
+        return milliseconds.toLong().coerceAtLeast(0L)
     }
 }
