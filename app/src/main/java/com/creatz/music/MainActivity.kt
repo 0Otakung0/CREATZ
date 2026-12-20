@@ -675,6 +675,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var artworkBusy by remember { mutableStateOf(false) }
     var artworkError by remember { mutableStateOf<String?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
+    var newProjectStage by remember { mutableStateOf("Concept") }
 
     DisposableEffect(backupExecutor) {
         onDispose { backupExecutor.shutdown() }
@@ -1333,8 +1334,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     rowStages.forEach { stage ->
                                         FilterChip(
-                                            selected = editReleaseStage == stage,
-                                            onClick = { editReleaseStage = stage },
+                                            selected = newProjectStage == stage,
+                                            onClick = { newProjectStage = stage },
                                             label = { Text(stage) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = Color(0x553A294C),
@@ -1353,10 +1354,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     val created = if (projectKind == "Single") {
                                         Project(title, genre.trim(), concept.trim(),
                                             songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
-                                            coverUri = newProjectCoverUri, kind = "Single", stage = editReleaseStage)
+                                            coverUri = newProjectCoverUri, kind = "Single", stage = newProjectStage)
                                     } else {
                                         Project(title, genre.trim(), concept.trim(),
-                                            coverUri = newProjectCoverUri, kind = "Album", stage = editReleaseStage)
+                                            coverUri = newProjectCoverUri, kind = "Album", stage = newProjectStage)
                                     }
                                     projects = projects + created
                                     save()
@@ -1364,7 +1365,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     singleTrackName = ""
                                     concept = ""
                                     newProjectCoverUri = ""
-                                    editReleaseStage = "Concept"
+                                    newProjectStage = "Concept"
                                     page = 2
                                     opened = projects.lastIndex
                                     selectedTrack = -1
