@@ -1206,7 +1206,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         Spacer(Modifier.height(18.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Heading("Recent projects")
-                            TextButton(enabled = !lyricsImportBusy, onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
+                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             projects.take(3).forEachIndexed { i, p ->
@@ -2196,7 +2196,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !lyricsImportBusy, onClick = {
                         if (opened in projects.indices && editingTrack in projects[opened].songs.indices) {
                             val project = projects[opened]
                             val updatedSong = project.songs[editingTrack].copy(
