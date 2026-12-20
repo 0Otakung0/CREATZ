@@ -18,6 +18,7 @@ class Fft(private val n: Int) {
     }
 
     fun transform(re: DoubleArray, im: DoubleArray) {
+        require(re.size >= n && im.size >= n) { "FFT input arrays must each contain at least $n values." }
         for (i in 0 until n) {
             val j = reversed[i]
             if (j > i) {
