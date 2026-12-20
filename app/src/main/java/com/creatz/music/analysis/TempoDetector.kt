@@ -257,8 +257,19 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
                 "Tempo range must contain two finite positive bounds in ascending order."
             }
             var b = bpm
-            while (b < low) b *= 2
-            while (b >= high) b /= 2
+            while (b < low) {
+                val doubled = b * 2.0
+                // Some narrow ranges contain no octave-equivalent tempo (e.g. 120 BPM
+                // folded into 100..110). Stop at the nearest valid boundary instead of
+                // alternating forever between values below and above the range.
+                if (!doubled.isFinite() || doubled >= high) return low
+                b = doubled
+            }
+            while (b >= high) {
+                val halved = b / 2.0
+                if (halved < low) return Math.nextDown(high)
+                b = halved
+            }
             return b
         }
     }
