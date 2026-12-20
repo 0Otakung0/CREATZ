@@ -1326,10 +1326,11 @@ private fun CREATZMainContent(
                             listOf("Album" to Icons.Default.Album, "EP" to Icons.Default.LibraryMusic, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
                                 Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; page = 1 },
                                     color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
-                                    Row(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(glassFill).padding(horizontal = 15.dp),
-                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(item.second, null, tint = if (index == 0) Color(0xFFFF8FB5) else Color(0xFFB79CFF))
-                                        Text("Create ${item.first}", color = warmWhite, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                                    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(glassFill).padding(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Icon(item.second, null, tint = when (index) { 0 -> Color(0xFFFF8FB5); 1 -> Color(0xFFB79CFF); else -> accent })
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(item.first, color = warmWhite, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -1761,7 +1762,7 @@ private fun CREATZMainContent(
                                                 moveTargetProjectIndex = projects.indices.firstOrNull { it != opened && projects[it].kind != "Single" } ?: -1
                                                 showMoveTrackDialog = true
                                             }
-                                        ) { Icon(Icons.Default.DriveFileMove, "Move track to another album", tint = accent) }
+                                        ) { Icon(Icons.Default.DriveFileMove, "Move track to another release", tint = accent) }
                                         Icon(Icons.Default.ChevronRight, null, tint = muted)
                                     }
                                 }
@@ -1970,7 +1971,7 @@ private fun CREATZMainContent(
             val destinationAlbums = projects.indices.filter { it != opened && projects[it].kind != "Single" }
             AlertDialog(
                 onDismissRequest = { showMoveTrackDialog = false; movingTrackIndex = -1 },
-                title = { Text("Move track to album") },
+                title = { Text("Move track to release") },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
