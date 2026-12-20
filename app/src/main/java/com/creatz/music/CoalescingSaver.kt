@@ -32,11 +32,10 @@ internal class CoalescingSaver<T : Any>(
             executor.execute(::drain)
         } catch (error: RejectedExecutionException) {
             running.set(false)
-            report(error)
             // A concurrent submit may have observed running=true and therefore skipped
-            // scheduling. Retry once for that newer revision, but never spin on a
-            // permanently shut-down executor when the pending revision is unchanged.
-            if (revision.get() != revisionAtSchedule) schedule()
+            // scheduling. Retry for that newer revision first; only report if the retry
+            // cannot be superseded, avoiding a false warning when the newest save succeeds.
+            if (revision.get() != revisionAtSchedule) schedule() else report(error)
         }
     }
 
