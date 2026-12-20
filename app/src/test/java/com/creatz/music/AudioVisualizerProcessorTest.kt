@@ -37,7 +37,7 @@ class AudioVisualizerProcessorTest {
         val output = processor.output
 
         assertEquals(expected.remaining(), output.remaining())
-        while (expected.hasRemaining()) assertEquals(expected.short, output.short)
+        while (expected.hasRemaining()) assertEquals(expected.get(), output.get())
         assertTrue(AudioVisualizerState.snapshot().any { it > 0.05f })
     }
 
@@ -59,7 +59,7 @@ class AudioVisualizerProcessorTest {
         val output = processor.output
 
         assertEquals(expected.remaining(), output.remaining())
-        while (expected.hasRemaining()) assertEquals(expected.float, output.float, 0.0001f)
+        while (expected.hasRemaining()) assertEquals(expected.get(), output.get())
         assertTrue(AudioVisualizerState.snapshot().any { it > 0.05f })
     }
 }
