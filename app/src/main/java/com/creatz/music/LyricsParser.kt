@@ -11,15 +11,16 @@ data class LyricLine(
 
 object LyricsParser {
     fun parse(content: String, format: String): List<LyricLine> {
-        if (content.isBlank()) return emptyList()
+        val normalizedContent = content.removePrefix("\uFEFF")
+        if (normalizedContent.isBlank()) return emptyList()
         return runCatching {
             when (format.uppercase()) {
-                "LRC" -> parseLrc(content)
-                "QRC" -> parseQrc(content)
-                "TTML", "TTLM" -> parseTtml(content)
-                else -> parsePlainText(content)
+                "LRC" -> parseLrc(normalizedContent)
+                "QRC" -> parseQrc(normalizedContent)
+                "TTML", "TTLM" -> parseTtml(normalizedContent)
+                else -> parsePlainText(normalizedContent)
             }
-        }.getOrElse { parsePlainText(content) }
+        }.getOrElse { parsePlainText(normalizedContent) }
     }
 
     private fun parsePlainText(content: String): List<LyricLine> =
