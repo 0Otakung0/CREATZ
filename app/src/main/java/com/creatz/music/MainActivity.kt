@@ -2984,6 +2984,36 @@ private fun Placeholder(title: String, body: String) {
 }
 
 @Composable
+private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val glass = Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surface))
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp).clickable { onClick() },
+        color = scheme.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
+        shadowElevation = 7.dp
+    ) {
+        Row(
+            Modifier.clip(RoundedCornerShape(22.dp)).background(glass).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CoverArt(p.coverUri, Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(p.name, color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
+                val totalDemos = p.songs.sumOf { it.demos.size }
+                Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos",
+                    color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 5.dp))
+                Text("Stage · ${p.stage}", color = scheme.primary, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun CoverArt(
     uri: String,
     modifier: Modifier = Modifier,
