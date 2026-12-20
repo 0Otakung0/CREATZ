@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,6 +12,29 @@ class BeatSenseIntegrationTest {
     @Test fun camelotMappingIncludesKnownKeys() {
         assertEquals("8A", KeyDetector.camelot(9, true))
         assertEquals("8B", KeyDetector.camelot(0, false))
+    }
+
+    @Test fun keyMatcherRecognisesReferenceMajorAndMinorProfiles() {
+        val major = KeyDetector.matchKey(KeyDetector.MAJOR_PROFILE)
+        val minor = KeyDetector.matchKey(KeyDetector.MINOR_PROFILE)
+
+        assertEquals("C major", major.name)
+        assertEquals("C minor", minor.name)
+        assertTrue(major.confidence > 0.9)
+        assertTrue(minor.confidence > 0.9)
+    }
+
+    @Test fun silentAudioDoesNotProduceTempoOrKeyEstimates() {
+        val rate = 11025
+        val silence = ShortArray(rate * 8)
+        val keyDetector = KeyDetector(rate)
+        val tempoDetector = TempoDetector(rate)
+
+        keyDetector.feed(silence, silence.size)
+        tempoDetector.feed(silence, silence.size)
+
+        assertNull(keyDetector.estimate())
+        assertNull(tempoDetector.estimate())
     }
 
     @Test fun tempoDetectorFindsSynthetic120BpmPulse() {
