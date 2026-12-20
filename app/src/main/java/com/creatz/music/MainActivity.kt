@@ -365,15 +365,16 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var playerDuration by remember { mutableIntStateOf(0) }
     // Reuse the UI-side band buffer; the frame counter invalidates only draw reads.
     val visualizerBars = remember { FloatArray(32) }
+    val latestVisualizerBands = remember { FloatArray(32) }
     var visualizerFrame by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(playingUri) {
         if (playingUri != null) {
             while (true) {
-                AudioVisualizerState.copySnapshotInto(visualizerBars)
+                AudioVisualizerState.copySnapshotInto(latestVisualizerBands)
                 for (index in visualizerBars.indices) {
                     visualizerBars[index] =
-                        (visualizerBars[index] * 0.42f + visualizerBars[index] * 0.58f)
+                        (visualizerBars[index] * 0.42f + latestVisualizerBands[index] * 0.58f)
                             .coerceIn(0f, 1f)
                 }
                 visualizerFrame++
