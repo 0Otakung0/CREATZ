@@ -1507,7 +1507,7 @@ private fun CREATZMainContent(
                                             coverUri = newProjectCoverUri, kind = "Single", stage = newProjectStage)
                                     } else {
                                         Project(title, genre.trim(), concept.trim(),
-                                            coverUri = newProjectCoverUri, kind = "Album", stage = newProjectStage)
+                                            coverUri = newProjectCoverUri, kind = projectKind, stage = newProjectStage)
                                     }
                                     projects = projects + created
                                     save()
@@ -2835,7 +2835,7 @@ private fun CREATZMainContent(
                                     songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
                                     kind = "Single")
                             } else {
-                                Project(title, genre.trim(), concept.trim(), kind = "Album")
+                                Project(title, genre.trim(), concept.trim(), kind = projectKind)
                             }
                             projects = projects + created
                             save()
