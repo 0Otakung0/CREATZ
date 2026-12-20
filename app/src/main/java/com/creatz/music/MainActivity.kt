@@ -1127,7 +1127,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                             maxLines = 1,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color.White
+                                            color = warmWhite
                                         )
                                         Text(
                                             "Unknown  ·  ${activeDemo.first.name}",
@@ -1141,7 +1141,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         Icon(
                                             if (playingUri == activeDemo.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                             contentDescription = if (playingUri == activeDemo.third.uri) "Pause" else "Play",
-                                            tint = Color.White,
+                                            tint = accent,
                                             modifier = Modifier.size(27.dp)
                                         )
                                     }
@@ -1297,7 +1297,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             border = BorderStroke(1.dp, glassBorder),
                             shadowElevation = 8.dp
                         ) {
-                            Column(Modifier.background(glassFill).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(glassFill).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Text("RELEASE TYPE", color = muted, style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2495,7 +2495,7 @@ private fun SettingPreference(
         shadowElevation = 6.dp
     ) {
         Row(
-            Modifier.background(glassFill).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.clip(RoundedCornerShape(20.dp)).background(glassFill).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -2543,7 +2543,7 @@ private fun Placeholder(title: String, body: String) {
         border = BorderStroke(1.dp, glassBorder),
         shadowElevation = 6.dp
     ) {
-        Column(Modifier.background(glassFill).padding(18.dp)) {
+        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(glassFill).padding(18.dp)) {
             Text(title, color = warmWhite, fontWeight = FontWeight.SemiBold)
             Text(body, color = muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
         }
