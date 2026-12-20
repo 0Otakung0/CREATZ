@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1703,7 +1704,7 @@ private fun CREATZMainContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Surface(color = Color(0xFF2A202A), shape = RoundedCornerShape(50)) {
+                                        Surface(color = if (isDarkMode) Color(0xFF2A202A) else accent.copy(alpha = 0.09f), shape = RoundedCornerShape(50)) {
                                             Text("Stage · ${project.stage}", color = accent,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
@@ -1721,7 +1722,9 @@ private fun CREATZMainContent(
                                 if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
                                 project.songs.forEachIndexed { index, track ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(bottom = 9.dp).background(card, RoundedCornerShape(16.dp))
+                                        Modifier.fillMaxWidth().padding(bottom = 9.dp)
+                                            .background(glassFill, RoundedCornerShape(16.dp))
+                                            .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
                                             .clickable { selectedTrack = index }.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -2092,7 +2095,7 @@ private fun CREATZMainContent(
                             Spacer(Modifier.weight(1f))
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("NOW PLAYING", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text("CREATZ PLAYER", color = muted, style = MaterialTheme.typography.labelSmall)
+                                Text("CREATZ PLAYER", color = Color(0xFFBEB8C5), style = MaterialTheme.typography.labelSmall)
                             }
                             Spacer(Modifier.weight(1f))
                             Spacer(Modifier.size(48.dp))
