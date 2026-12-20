@@ -16,29 +16,19 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-/**
- * Small immutable snapshots consumed by the Now Playing artwork glow.
- * Values are normalized frequency-band magnitudes in the range 0..1.
- */
+/** Immutable frequency-band snapshots consumed by the artwork glow. */
 internal object AudioVisualizerState {
     private const val BAR_COUNT = 32
     private val latest = AtomicReference(FloatArray(BAR_COUNT))
-
     fun snapshot(): FloatArray = latest.get().copyOf()
-
-    internal fun publish(values: FloatArray) {
-        latest.set(values)
-    }
-
-    fun clear() {
-        latest.set(FloatArray(BAR_COUNT))
-    }
+    internal fun publish(values: FloatArray) { latest.set(values) }
+    fun clear() { latest.set(FloatArray(BAR_COUNT)) }
 }
 
 /**
- * Transparent PCM observer with a bounded 1024-sample FFT window.
- * It averages channels to mono, applies a Hann window and publishes 32
- * logarithmically spaced frequency bands every 256 samples.
+ * Transparent PCM observer using a bounded 1024-sample FFT and 256-sample hop.
+ * The input samples are averaged to mono, Hann-windowed, and mapped to 32
+ * logarithmically spaced frequency bands. No audio is retained beyond the ring.
  */
 @UnstableApi
 internal class VisualizerAudioProcessor : BaseAudioProcessor() {
@@ -56,8 +46,7 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
         0.5 - 0.5 * kotlin.math.cos(2.0 * Math.PI * i / (FFT_SIZE - 1))
     }
     private val bandEdges = IntArray(BAND_COUNT + 1) { band ->
-        val fraction = band.toDouble() / BAND_COUNT
-        (1.0 * exp(ln((FFT_SIZE / 2.0).coerceAtLeast(2.0)) * fraction))
+        exp(ln((FFT_SIZE / 2.0).coerceAtLeast(2.0)) * band / BAND_COUNT)
             .toInt().coerceIn(1, FFT_SIZE / 2)
     }
 
@@ -78,42 +67,35 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
-
         val bytes = inputBuffer.remaining()
         val analysis = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
-        val bytesPerFrame = channels * bytesPerSample
-        val frameCount = bytes / bytesPerFrame
+        val frameCount = bytes / (channels * bytesPerSample)
 
         for (frame in 0 until frameCount) {
             var mono = 0f
             repeat(channels) {
-                val sample = if (encoding == C.ENCODING_PCM_FLOAT) {
-                    analysis.float
-                } else {
-                    analysis.short / 32768f
-                }
+                val sample = if (encoding == C.ENCODING_PCM_FLOAT) analysis.float
+                    else analysis.short / 32768f
                 mono += sample.coerceIn(-1f, 1f)
             }
             ring[writeIndex] = (mono / channels).coerceIn(-1f, 1f)
             writeIndex = (writeIndex + 1) % FFT_SIZE
             samplesSeen = (samplesSeen + 1).coerceAtMost(FFT_SIZE)
             samplesSinceTransform++
-
             if (samplesSeen >= FFT_SIZE && samplesSinceTransform >= HOP_SIZE) {
                 samplesSinceTransform = 0
                 publishSpectrum()
             }
         }
 
-        // Pass the original PCM bytes through without modification.
+        // Keep playback bit-transparent: forward every original PCM byte unchanged.
         val output = replaceOutputBuffer(bytes)
         output.put(inputBuffer)
         output.flip()
     }
 
     private fun publishSpectrum() {
-        // writeIndex points to the oldest sample after the ring has filled.
         for (i in 0 until FFT_SIZE) {
             val sample = ring[(writeIndex + i) % FFT_SIZE]
             real[i] = sample * window[i]
@@ -128,20 +110,16 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
             var sum = 0.0
             var count = 0
             for (bin in start until end) {
-                val magnitude = sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
-                sum += magnitude
+                sum += sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
                 count++
             }
             val average = if (count == 0) 0.0 else sum / count
-            // Hann-windowed FFT magnitude -> gentle perceptual compression.
             bands[band] = (sqrt(average) * 2.8).toFloat().coerceIn(0f, 1f)
         }
         AudioVisualizerState.publish(bands)
     }
 
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
-        resetAnalysis()
-    }
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) = resetAnalysis()
 
     override fun onReset() {
         channels = 0
@@ -151,11 +129,11 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
 
     private fun resetAnalysis() {
         ring.fill(0f)
+        real.fill(0.0)
+        imaginary.fill(0.0)
         writeIndex = 0
         samplesSinceTransform = 0
         samplesSeen = 0
-        real.fill(0.0)
-        imaginary.fill(0.0)
         AudioVisualizerState.clear()
     }
 }
@@ -164,16 +142,13 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
 @UnstableApi
 internal class VisualizerRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
     private val visualizerProcessor = VisualizerAudioProcessor()
-
     override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean
-    ): AudioSink {
-        return DefaultAudioSink.Builder(context)
-            .setEnableFloatOutput(enableFloatOutput)
-            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-            .setAudioProcessors(arrayOf(visualizerProcessor))
-            .build()
-    }
+    ): AudioSink = DefaultAudioSink.Builder(context)
+        .setEnableFloatOutput(enableFloatOutput)
+        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+        .setAudioProcessors(arrayOf(visualizerProcessor))
+        .build()
 }
