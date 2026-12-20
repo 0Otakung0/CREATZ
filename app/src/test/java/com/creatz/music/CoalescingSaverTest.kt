@@ -16,7 +16,7 @@ class CoalescingSaverTest {
     @Test fun rapidSubmissionsPersistOnlyTheNewestPendingSnapshot() {
         val executor = QueuedExecutor()
         val saved = mutableListOf<String>()
-        val saver = CoalescingSaver(executor, saved::add)
+        val saver = CoalescingSaver(executor) { saved.add(it) }
 
         saver.submit("first")
         saver.submit("second")
@@ -39,7 +39,7 @@ class CoalescingSaverTest {
                 if (shouldFail) throw IllegalStateException("disk failure")
                 saved += it
             },
-            onError = errors::add
+            onError = { errors.add(it) }
         )
 
         saver.submit("first")
