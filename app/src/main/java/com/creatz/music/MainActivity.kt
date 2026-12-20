@@ -77,10 +77,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
 
 private val bg = Color(0xFFF7F7F9)
 private val card = Color.White
@@ -342,8 +338,6 @@ private fun CREATZMainContent(
     isDarkMode: Boolean,
     onDarkModeChange: (Boolean) -> Unit
 ) {
-    // Shared backdrop capture for the floating mini-player and bottom navigation glass.
-    val bottomGlassHaze = remember { HazeState() }
     // A single theme-aware palette is shared by every screen and bottom control.
     val bg = if (isDarkMode) Color(0xFF101014) else Color(0xFFF7F7F9)
     val card = if (isDarkMode) Color(0xFF1C1922) else Color.White
@@ -1210,18 +1204,12 @@ private fun CREATZMainContent(
                     }
                     if (activeDemo != null) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                                .hazeEffect(state = bottomGlassHaze) {
-                                    blurRadius = 26.dp
-                                    tints = listOf(HazeTint(if (isDarkMode) Color(0xCC191720) else Color(0xBFFFFFFF)))
-                                    noiseFactor = 0.06f
-                                },
-                            color = if (isDarkMode) Color(0x55221F29) else Color(0x55FFFFFF),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                            color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF),
                             shape = RoundedCornerShape(30.dp),
-                            border = BorderStroke(1.dp, if (isDarkMode) Color.White.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.72f)),
+                            border = BorderStroke(1.dp, glassBorder),
                             tonalElevation = 0.dp,
-                            shadowElevation = 14.dp
+                            shadowElevation = 12.dp
                         ) {
                             Column {
                                 Row(
@@ -1274,20 +1262,10 @@ private fun CREATZMainContent(
                             }
                         }
                     }
-                    Surface(
-                        Modifier.fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .hazeEffect(state = bottomGlassHaze) {
-                                blurRadius = 30.dp
-                                tints = listOf(HazeTint(if (isDarkMode) Color(0xD0191720) else Color(0xC9FFFFFF)))
-                                noiseFactor = 0.055f
-                            },
-                        color = if (isDarkMode) Color(0x44221F29) else Color(0x44FFFFFF),
-                        shape = RoundedCornerShape(34.dp),
-                        border = BorderStroke(1.dp, if (isDarkMode) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.78f)),
-                        shadowElevation = 20.dp
-                    ) {
-                        Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = if (isDarkMode) 0.16f else 0.38f), Color.White.copy(alpha = if (isDarkMode) 0.045f else 0.12f))))
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF), shape = RoundedCornerShape(34.dp),
+                        border = BorderStroke(1.dp, glassBorder), shadowElevation = 14.dp) {
+                        Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f))))
                             .padding(horizontal = 7.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
@@ -1310,19 +1288,13 @@ private fun CREATZMainContent(
             },
         ) { pad ->
             Column(
-                Modifier.fillMaxSize()
+                Modifier.fillMaxSize().padding(pad)
                     .background(
                         if (isDarkMode) Brush.verticalGradient(
                             listOf(Color(0xFF111015), Color(0xFF191720), Color(0xFF0D0C11))
                         ) else Brush.verticalGradient(listOf(Color(0xFFFFFFFF), bg, Color(0xFFF0F0F4)))
                     )
-                    // Capture the full content viewport so scrolling artwork can pass behind
-                    // the floating glass controls instead of ending at an opaque bottom bar.
-                    .hazeSource(state = bottomGlassHaze)
-                    .padding(top = pad.calculateTopPadding())
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = pad.calculateBottomPadding())
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
