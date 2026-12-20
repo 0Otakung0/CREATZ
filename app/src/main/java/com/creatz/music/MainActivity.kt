@@ -2905,7 +2905,10 @@ private fun CREATZMainContent(
                 },
                 onCrop = { cropped ->
                     pendingArtworkCrop = null
-                    sourceBitmap.recycle()
+                    // createBitmap/createScaledBitmap may return the original instance when
+                    // the crop already covers a 1024×1024 source. Keep it alive until the
+                    // background JPEG write finishes in that case.
+                    if (cropped !== sourceBitmap) sourceBitmap.recycle()
                     artworkBusy = true
                     artworkError = null
                     backupExecutor.execute {
