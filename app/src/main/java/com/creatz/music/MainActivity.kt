@@ -1202,57 +1202,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 when (page) {
                     0 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 22.dp)) {
-                            Text("MADE FOR YOUR NEXT RELEASE", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            Text("Top Picks for You", style = MaterialTheme.typography.headlineLarge,
+                            Text("YOUR CREATIVE SPACE", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("Your Studio", style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
-                        }
-                        if (projects.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                projects.take(6).forEachIndexed { index, release ->
-                                    Surface(
-                                        modifier = Modifier.width(218.dp).height(252.dp)
-                                            .clickable { opened = index; selectedTrack = -1; page = 2 },
-                                        shape = RoundedCornerShape(22.dp),
-                                        color = Color(0xFFE8E8EC),
-                                        shadowElevation = 7.dp
-                                    ) {
-                                        Box(Modifier.fillMaxSize()) {
-                                            if (release.coverUri.isNotBlank()) {
-                                                CoverArt(release.coverUri, Modifier.fillMaxSize())
-                                            } else {
-                                                Box(
-                                                    Modifier.fillMaxSize().background(
-                                                        Brush.linearGradient(
-                                                            listOf(
-                                                                if (index % 2 == 0) Color(0xFFE51D3E) else Color(0xFF7867B8),
-                                                                Color(0xFF202027)
-                                                            )
-                                                        )
-                                                    ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(Icons.Default.Album, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(72.dp))
-                                                }
-                                            }
-                                            Box(
-                                                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
-                                                    .padding(horizontal = 15.dp, vertical = 14.dp)
-                                            ) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Text("YOUR RELEASE", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall)
-                                                    Text(release.name, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                                    Text("${release.kind} · ${release.songs.size} tracks", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(25.dp))
+                            Text("Shape your next sound.", color = muted, style = MaterialTheme.typography.bodyMedium)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf("Album" to Icons.Default.Album, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
@@ -1283,7 +1236,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             }
                         }
                         Spacer(Modifier.height(24.dp))
-                        Heading("Recently Played")
+                        Heading("Recent Projects")
                         if (projects.isEmpty()) {
                             Surface(Modifier.fillMaxWidth(), color = card, shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1311,7 +1264,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         }
                         Spacer(Modifier.height(18.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Heading("Your Library")
+                            Heading("Your Releases")
                             TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
