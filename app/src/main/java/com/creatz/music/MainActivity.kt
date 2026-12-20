@@ -68,6 +68,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -478,6 +480,9 @@ private fun CREATZMainContent(
     val lyricsExecutor = remember { Executors.newSingleThreadExecutor() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val persistenceExecutor = remember { Executors.newSingleThreadExecutor() }
+    // Coalesce rapid edits so only the newest project snapshot is serialized to disk.
+    val pendingProjectSave = remember { AtomicReference<List<Project>?>(null) }
+    val projectSaveRunning = remember { AtomicBoolean(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     // Release the app's background workers when this screen leaves composition.
@@ -683,10 +688,21 @@ private fun CREATZMainContent(
     }
 
     fun save() {
-        val snapshot = projects
+        pendingProjectSave.set(projects)
+        if (!projectSaveRunning.compareAndSet(false, true)) return
         persistenceExecutor.execute {
-            val serialized = serializeProjects(snapshot)
-            prefs.edit().putString("projects", serialized).apply()
+            while (true) {
+                val snapshot = pendingProjectSave.getAndSet(null)
+                if (snapshot != null) {
+                    val serialized = serializeProjects(snapshot)
+                    prefs.edit().putString("projects", serialized).apply()
+                    continue
+                }
+                projectSaveRunning.set(false)
+                // Close the race where an edit arrives as the worker becomes idle.
+                if (pendingProjectSave.get() == null ||
+                    !projectSaveRunning.compareAndSet(false, true)) break
+            }
         }
     }
 
