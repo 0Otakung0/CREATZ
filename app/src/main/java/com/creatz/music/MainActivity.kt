@@ -339,6 +339,7 @@ private fun CREATZMainContent(
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
     var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
+    var shuffleEnabled by remember { mutableStateOf(prefs.getBoolean("setting_shuffle", false)) }
     var page by remember {
         mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 3))
     }
@@ -456,6 +457,7 @@ private fun CREATZMainContent(
                 .onSuccess { controller ->
                     player = controller
                     controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                    controller.shuffleModeEnabled = shuffleEnabled
                     val restoredUri = controller.currentMediaItem?.localConfiguration?.uri?.toString()
                     activeDemoUri = restoredUri
                     playingUri = if (controller.isPlaying) restoredUri else null
@@ -578,6 +580,7 @@ private fun CREATZMainContent(
         runCatching {
             controller.setMediaItems(queueItems, if (startIndex >= 0) startIndex else 0, 0L)
             controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            controller.shuffleModeEnabled = shuffleEnabled
             controller.prepare()
             controller.play()
         }.onSuccess {
@@ -2127,7 +2130,24 @@ private fun CREATZMainContent(
                                         maxLines = 1
                                     )
                                 }
-                                Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(27.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(25.dp))
+                                    IconButton(
+                                        onClick = {
+                                            shuffleEnabled = !shuffleEnabled
+                                            prefs.edit().putBoolean("setting_shuffle", shuffleEnabled).apply()
+                                            player?.shuffleModeEnabled = shuffleEnabled
+                                        },
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Shuffle,
+                                            contentDescription = if (shuffleEnabled) "Turn shuffle off" else "Turn shuffle on",
+                                            tint = if (shuffleEnabled) accent else Color(0xFFBEB8C5),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
                             }
                             Slider(
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
@@ -2164,7 +2184,7 @@ private fun CREATZMainContent(
                                 }
                                 IconButton(
                                     onClick = {
-                                        if (currentIndex >= 0) {
+                                        if (currentIndex >= 0 && !shuffleEnabled) {
                                             allDemos.getOrNull(currentIndex - 1)?.let {
                                                 selectedPlayerUri = it.third.uri
                                                 playDemo(it.third.uri)
@@ -2201,7 +2221,7 @@ private fun CREATZMainContent(
                                 }
                                 IconButton(
                                     onClick = {
-                                        if (currentIndex >= 0) {
+                                        if (currentIndex >= 0 && !shuffleEnabled) {
                                             allDemos.getOrNull(currentIndex + 1)?.let {
                                                 selectedPlayerUri = it.third.uri
                                                 playDemo(it.third.uri)
