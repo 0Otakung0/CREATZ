@@ -285,6 +285,7 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
             val window = (context as? ComponentActivity)?.window
             if (window != null) {
                 val transparentBars = android.os.Build.VERSION.SDK_INT >= 29
+                if (transparentBars) WindowCompat.setDecorFitsSystemWindows(window, false)
                 window.statusBarColor = if (transparentBars) android.graphics.Color.TRANSPARENT
                     else if (isDarkMode) android.graphics.Color.rgb(16, 16, 20)
                     else android.graphics.Color.rgb(247, 247, 249)
