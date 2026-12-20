@@ -6,8 +6,10 @@ concurrency:
   cancel-in-progress: false
 
 on:
+  # Work branches are validated by pull_request below; running both events
+  # for the same PR update would queue duplicate Android builds.
   push:
-    branches: [main, "work/**"]
+    branches: [main]
   pull_request:
     branches: [main, "work/**"]
   workflow_dispatch:
