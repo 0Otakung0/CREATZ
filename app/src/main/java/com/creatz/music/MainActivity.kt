@@ -451,6 +451,9 @@ private fun CREATZMainContent(
     }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val lyricsExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val persistenceExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val controllerFuture = remember(ctx) {
@@ -646,7 +649,7 @@ private fun CREATZMainContent(
 
     fun save() {
         val snapshot = projects
-        backupExecutor.execute {
+        persistenceExecutor.execute {
             val serialized = serializeProjects(snapshot)
             prefs.edit().putString("projects", serialized).apply()
         }
@@ -699,7 +702,7 @@ private fun CREATZMainContent(
         }
         analysisStates[uri] = "Analyzing…"
         analysisResults.remove(uri)
-        backupExecutor.execute {
+        analysisExecutor.execute {
             val result = runCatching { AudioAnalyzer.analyze(ctx, Uri.parse(uri)) }
             mainHandler.post {
                 result.onSuccess {
@@ -767,8 +770,13 @@ private fun CREATZMainContent(
     var editReleaseStage by remember { mutableStateOf("Concept") }
     var newProjectStage by remember { mutableStateOf("Concept") }
 
-    DisposableEffect(backupExecutor) {
-        onDispose { backupExecutor.shutdown() }
+    DisposableEffect(backupExecutor, lyricsExecutor, analysisExecutor, persistenceExecutor) {
+        onDispose {
+            backupExecutor.shutdown()
+            lyricsExecutor.shutdown()
+            analysisExecutor.shutdown()
+            persistenceExecutor.shutdown()
+        }
     }
 
     val backupLauncher = rememberLauncherForActivityResult(
@@ -1064,7 +1072,7 @@ private fun CREATZMainContent(
         if (uri != null && projectIndex in projects.indices && trackIndex in projects[projectIndex].songs.indices) {
             lyricsImportBusy = true
             lyricsImportError = null
-            backupExecutor.execute {
+            lyricsExecutor.execute {
                 val result = runCatching {
                     val displayName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
