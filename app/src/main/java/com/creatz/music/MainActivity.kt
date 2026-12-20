@@ -73,6 +73,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -2188,7 +2189,7 @@ private fun CREATZMainContent(
                         drawPath(edgePath, edgeBrush, style = Stroke(width = 1.5.dp.toPx()))
                     }) {
                         current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
-                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp))
+                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp), maxDecodeSize = 512)
                         }
                         Column(
                             Modifier.fillMaxSize().background(
@@ -3041,8 +3042,18 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
 private fun CoverArt(
     uri: String,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp)
+    shape: Shape = RoundedCornerShape(12.dp),
+    maxDecodeSize: Int = 0
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(uri, maxDecodeSize, context) {
+        ImageRequest.Builder(context)
+            .data(if (uri.isNotBlank()) Uri.parse(uri) else null)
+            .apply {
+                if (maxDecodeSize > 0) size(maxDecodeSize, maxDecodeSize)
+            }
+            .build()
+    }
     Box(
         modifier
             .clip(shape)
@@ -3051,7 +3062,7 @@ private fun CoverArt(
     ) {
         if (uri.isNotBlank()) {
             AsyncImage(
-                model = Uri.parse(uri),
+                model = imageRequest,
                 contentDescription = "Album artwork",
                 modifier = Modifier.fillMaxSize().clip(shape),
                 contentScale = ContentScale.Crop
