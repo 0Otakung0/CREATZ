@@ -58,6 +58,7 @@ class CoalescingSaverTest {
         val executor = QueuedExecutor()
         val saved = mutableListOf<String>()
         lateinit var saver: CoalescingSaver<String>
+        val errors = mutableListOf<Exception>()
         saver = CoalescingSaver(
             executor = executor,
             persist = { value ->
@@ -66,13 +67,15 @@ class CoalescingSaverTest {
                     throw IllegalStateException("old snapshot failed")
                 }
                 saved += value
-            }
+            },
+            onError = { errors.add(it) }
         )
 
         saver.submit("old")
         executor.runNext()
 
         assertEquals(listOf("new"), saved)
+        assertTrue(errors.isEmpty())
         assertTrue(executor.size() == 0)
     }
     @Test fun rejectedSubmissionCanBeRecoveredByALaterSave() {
