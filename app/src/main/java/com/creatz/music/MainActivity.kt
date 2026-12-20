@@ -222,6 +222,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
+    val context = LocalContext.current
+    val appearancePrefs = remember { context.getSharedPreferences("creatz", 0) }
+    var isDarkMode by remember { mutableStateOf(appearancePrefs.getBoolean("setting_dark_mode", false)) }
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(650)
@@ -238,7 +241,15 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
         surfaceVariant = Color(0xFFF0F0F3), onSurfaceVariant = muted
     )) {
         if (showSplash) CREATZLoadingScreen()
-        else CREATZMainContent(incomingAudioUris, onIncomingAudioHandled)
+        else CREATZMainContent(
+            incomingAudioUris,
+            onIncomingAudioHandled,
+            isDarkMode,
+            onDarkModeChange = {
+                isDarkMode = it
+                appearancePrefs.edit().putBoolean("setting_dark_mode", it).apply()
+            }
+        )
     }
 }
 
@@ -297,7 +308,12 @@ private fun CREATZLoadingScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
+private fun CREATZMainContent(
+    incomingAudioUris: List<Uri>,
+    onIncomingAudioHandled: () -> Unit,
+    isDarkMode: Boolean,
+    onDarkModeChange: (Boolean) -> Unit
+) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
@@ -307,7 +323,6 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
-    var isDarkMode by remember { mutableStateOf(prefs.getBoolean("setting_dark_mode", false)) }
     var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
     var page by remember { mutableIntStateOf(0) }
     val appVersion = remember {
@@ -1693,8 +1708,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
                         Heading("Appearance")
                         SettingPreference("Dark mode", "Use the darker CREATZ color scheme.", isDarkMode) {
-                            isDarkMode = it
-                            prefs.edit().putBoolean("setting_dark_mode", it).apply()
+                            onDarkModeChange(it)
                         }
                         Spacer(Modifier.height(12.dp))
                         Heading("Audio analysis")
