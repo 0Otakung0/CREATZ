@@ -1,7 +1,6 @@
 package com.creatz.music
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
@@ -34,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -53,9 +51,8 @@ import java.util.concurrent.Executor
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import coil3.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -2260,43 +2257,20 @@ private fun Placeholder(title: String, body: String) {
 
 @Composable
 private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    // Decode off the main thread and cap the longest edge to avoid loading
-    // full-resolution cover files into memory for small list thumbnails.
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-        initialValue = null,
-        uri
+    Box(
+        modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
     ) {
-        value = if (uri.isBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                val parsedUri = Uri.parse(uri)
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(parsedUri)?.use {
-                    BitmapFactory.decodeStream(it, null, bounds)
-                }
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                    null
-                } else {
-                    var sampleSize = 1
-                    while (
-                        maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > 768
-                    ) {
-                        sampleSize *= 2
-                    }
-                    val options = BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                        inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
-                    }
-                    context.contentResolver.openInputStream(parsedUri)?.use {
-                        BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
-                    }
-                }
-            }.getOrNull()
+        if (uri.isNotBlank()) {
+            AsyncImage(
+                model = Uri.parse(uri),
+                contentDescription = "Album artwork",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
         }
-    }
-    Box(modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
     }
 }
 
