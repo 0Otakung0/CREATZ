@@ -51,6 +51,9 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
         (ln(bin.toDouble()) / ln((FFT_SIZE / 2.0)) * BAND_COUNT)
             .toInt().coerceIn(0, BAND_COUNT - 1)
     }
+    // Reused on the audio thread to avoid two short-lived arrays per FFT hop.
+    private val bandSums = DoubleArray(BAND_COUNT)
+    private val bandCounts = IntArray(BAND_COUNT)
 
     private var channels = 0
     private var encoding = C.ENCODING_INVALID
@@ -105,15 +108,15 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
         }
         fft.transform(real, imaginary)
 
-        val sums = DoubleArray(BAND_COUNT)
-        val counts = IntArray(BAND_COUNT)
+        bandSums.fill(0.0)
+        bandCounts.fill(0)
         for (bin in 1..(FFT_SIZE / 2)) {
             val band = bandForBin[bin - 1]
-            sums[band] += sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
-            counts[band]++
+            bandSums[band] += sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])
+            bandCounts[band]++
         }
         val bands = FloatArray(BAND_COUNT) { band ->
-            val average = if (counts[band] == 0) 0.0 else sums[band] / counts[band]
+            val average = if (bandCounts[band] == 0) 0.0 else bandSums[band] / bandCounts[band]
             (sqrt(average) * 2.8).toFloat().coerceIn(0f, 1f)
         }
         AudioVisualizerState.publish(bands)
