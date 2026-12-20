@@ -759,16 +759,21 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
             backupBusy = true
             backupMessage = "Restoring backup…"
             backupExecutor.execute {
+                val extracted = mutableMapOf<String, String>()
+                val createdFiles = mutableListOf<File>()
+                var restoreCommitted = false
                 try {
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
                     val imageDirectory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
-                    val extracted = mutableMapOf<String, String>()
                     var metadataText: String? = null
                     var totalBytes = 0L
+                    var entryCount = 0
                     ctx.contentResolver.openInputStream(source)?.use { input ->
                         ZipInputStream(BufferedInputStream(input)).use { zip ->
                             var entry = zip.nextEntry
                             while (entry != null) {
+                                entryCount++
+                                if (entryCount > 10_000) throw IllegalArgumentException("Backup contains too many entries.")
                                 if (!entry.isDirectory && entry.name == "backup.json") {
                                     // Enforce the metadata limit while reading; readBytes() would
                                     // allocate the entire untrusted ZIP entry before checking it.
@@ -791,6 +796,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
                                         val targetDirectory = if (entry.name.startsWith("images/")) imageDirectory else audioDirectory
                                         val target = File.createTempFile("creatz_", "_$fileName", targetDirectory)
+                                        createdFiles += target
                                         target.outputStream().buffered().use { out ->
                                             val buffer = ByteArray(16 * 1024)
                                             var count = zip.read(buffer)
@@ -841,6 +847,18 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     if (!prefs.edit().putString("projects", restoredJson).commit()) {
                         throw IllegalStateException("Could not save restored projects.")
                     }
+                    restoreCommitted = true
+                    // Restored media lives in dedicated directories. Once the new library is
+                    // committed, remove old restore files and duplicate ZIP entries that are
+                    // not referenced by the newly restored projects.
+                    val retainedFiles = extracted.values.toSet()
+                    listOf(audioDirectory, imageDirectory).forEach { directory ->
+                        runCatching {
+                            directory.listFiles()?.forEach { file ->
+                                if (file.absolutePath !in retainedFiles) file.delete()
+                            }
+                        }
+                    }
                     mainHandler.post {
                         projects = parseProjects(restoredJson)
                         opened = -1
@@ -852,6 +870,9 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         backupMessage = "Restore complete. ${projects.size} release(s) recovered."
                     }
                 } catch (error: Exception) {
+                    if (!restoreCommitted) {
+                        createdFiles.forEach { file -> runCatching { file.delete() } }
+                    }
                     mainHandler.post {
                         backupBusy = false
                         backupMessage = "Restore failed: ${error.message ?: "unknown error"}"
