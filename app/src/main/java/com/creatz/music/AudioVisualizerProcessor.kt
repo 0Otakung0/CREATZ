@@ -65,11 +65,11 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
             val bars = FloatArray(32)
             val framesPerBar = ceil(frameCount / 32.0).toInt().coerceAtLeast(1)
             for (frame in 0 until frameCount) {
-                var mixed = 0f
+                var channelLevel = 0f
                 repeat(channels) {
-                    mixed += analysisBuffer.short / 32768f
+                    channelLevel += abs(analysisBuffer.short / 32768f)
                 }
-                val level = abs(mixed / channels)
+                val level = channelLevel / channels
                 val bucket = (frame / framesPerBar).coerceAtMost(bars.lastIndex)
                 if (level > bars[bucket]) bars[bucket] = level
             }
