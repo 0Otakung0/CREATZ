@@ -365,8 +365,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var playerDuration by remember { mutableIntStateOf(0) }
     var visualizerBars by remember { mutableStateOf(AudioVisualizerState.snapshot()) }
 
-    LaunchedEffect(selectedPlayerUri, playingUri) {
-        if (selectedPlayerUri != null && playingUri == selectedPlayerUri) {
+    LaunchedEffect(playingUri) {
+        if (playingUri != null) {
             while (true) {
                 val latest = AudioVisualizerState.snapshot()
                 visualizerBars = FloatArray(latest.size) { index ->
