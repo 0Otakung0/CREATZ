@@ -1994,10 +1994,20 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         // Diffuse artwork-edge bloom: avoid the segmented LED-frame appearance.
                                         val frame = visualizerFrame
                                         val active = playingUri != null && playingUri == selectedPlayerUri
-                                        val bands = if (active) visualizerBars else FloatArray(32)
-                                        val energy = if (active) bands.average().toFloat().coerceIn(0f, 1f) else 0f
-                                        val low = if (active) bands.take(8).average().toFloat().coerceIn(0f, 1f) else 0f
-                                        val high = if (active) bands.drop(16).average().toFloat().coerceIn(0f, 1f) else 0f
+                                        var totalEnergy = 0f
+                                        var lowEnergy = 0f
+                                        var highEnergy = 0f
+                                        if (active) {
+                                            for (index in visualizerBars.indices) {
+                                                val value = visualizerBars[index]
+                                                totalEnergy += value
+                                                if (index < 8) lowEnergy += value
+                                                if (index >= 16) highEnergy += value
+                                            }
+                                        }
+                                        val energy = if (active) (totalEnergy / visualizerBars.size).coerceIn(0f, 1f) else 0f
+                                        val low = if (active) (lowEnergy / 8f).coerceIn(0f, 1f) else 0f
+                                        val high = if (active) (highEnergy / 16f).coerceIn(0f, 1f) else 0f
                                         val inset = 10.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val corner = androidx.compose.ui.geometry.CornerRadius(29.dp.toPx())
