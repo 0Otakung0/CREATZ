@@ -20,11 +20,29 @@ data class Mp3Metadata(
  * The caller chooses where to save the edited copy through the Storage Access Framework.
  */
 object Mp3MetadataEditor {
+    // Metadata editing works on a temporary copy. Bound that copy so a malformed
+    // or unexpectedly huge provider stream cannot exhaust the app's cache storage.
+    private const val MAX_SOURCE_BYTES = 512L * 1024 * 1024
+
     private fun copySource(context: Context, uri: Uri): File {
         val temp = File.createTempFile("creatz_metadata_source_", ".mp3", context.cacheDir)
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                temp.outputStream().buffered().use { output -> input.copyTo(output) }
+                temp.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    var count = input.read(buffer)
+                    while (count >= 0) {
+                        if (count > 0) {
+                            total += count
+                            if (total > MAX_SOURCE_BYTES) {
+                                throw IllegalArgumentException("MP3 file is larger than the 512 MB metadata-editing limit.")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        count = input.read(buffer)
+                    }
+                }
             } ?: throw IllegalStateException("Cannot read the selected audio file.")
             return temp
         } catch (error: Exception) {
