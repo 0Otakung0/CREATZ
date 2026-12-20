@@ -12,7 +12,7 @@ class StreamingResamplerTest {
         while (offset < samples.size) {
             val end = minOf(offset + chunkSize, samples.size)
             for (index in offset until end) {
-                resampler.push(samples[index], 48000, output::add)
+                resampler.push(samples[index], 48000, { output.add(it) })
             }
             offset = end
         }
