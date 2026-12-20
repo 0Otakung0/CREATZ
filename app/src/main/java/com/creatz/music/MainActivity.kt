@@ -1835,7 +1835,25 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 }
             }
             val currentIndex = allDemos.indexOfFirst { it.third.uri == selectedPlayerUri }
-            val current = allDemos.getOrNull(currentIndex)
+            val current = allDemos.getOrNull(currentIndex) ?: selectedPlayerUri?.let { uri ->
+                // Audio opened from Android's Sharesheet is not part of the CREATZ project
+                // library. Build a lightweight display model from the active MediaItem so
+                // Now Playing still renders its artwork fallback, title and transport controls.
+                val mediaItem = player?.currentMediaItem?.takeIf {
+                    it.localConfiguration?.uri?.toString() == uri
+                }
+                val title = mediaItem?.mediaMetadata?.title?.toString()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: Uri.parse(uri).lastPathSegment?.takeIf { it.isNotBlank() }
+                    ?: "Audio file"
+                val album = mediaItem?.mediaMetadata?.albumTitle?.toString()
+                    ?.takeIf { it.isNotBlank() } ?: "External audio"
+                Triple(
+                    Project(name = album, genre = "", concept = ""),
+                    Song(name = title),
+                    DemoVersion(name = title, uri = uri)
+                )
+            }
             Dialog(
                 onDismissRequest = { selectedPlayerUri = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
