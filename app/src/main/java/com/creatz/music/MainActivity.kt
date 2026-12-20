@@ -357,6 +357,8 @@ private fun CREATZMainContent(
     val glassBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0x14000000)
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var persistenceError by remember { mutableStateOf<String?>(null) }
 
     fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
 
@@ -483,7 +485,9 @@ private fun CREATZMainContent(
     val lyricsExecutor = remember { Executors.newSingleThreadExecutor() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val persistenceExecutor = remember { Executors.newSingleThreadExecutor() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     // Coalesce rapid edits while keeping serialization off the UI thread.
+    // A failed write is surfaced in the UI so project changes are never silently lost.
     val projectSaver = remember(persistenceExecutor, prefs) {
         CoalescingSaver<List<Project>>(
             executor = persistenceExecutor,
@@ -492,10 +496,23 @@ private fun CREATZMainContent(
             },
             onError = { error ->
                 android.util.Log.e("CREATZ", "Could not save project snapshot", error)
+                mainHandler.post {
+                    persistenceError = "Project save failed. Check available storage, then retry."
+                }
             }
         )
     }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    LaunchedEffect(persistenceError) {
+        val message = persistenceError ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = "Retry",
+            withDismissAction = true,
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) projectSaver.submit(projects)
+        persistenceError = null
+    }
 
     // Release the app's background workers when this screen leaves composition.
     // shutdown() lets already-running file operations finish without accepting new work.
@@ -1270,6 +1287,7 @@ private fun CREATZMainContent(
 
     Scaffold(
             containerColor = bg,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 Column(
                     Modifier.fillMaxWidth()
