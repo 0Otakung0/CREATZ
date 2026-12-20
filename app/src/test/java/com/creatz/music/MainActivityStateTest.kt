@@ -16,4 +16,17 @@ class MainActivityStateTest {
         assertEquals(0, normalizeSessionPage(-1))
         assertEquals(0, normalizeSessionPage(99))
     }
+    @Test fun invalidRestoredProjectAndTrackSelectionsFallBackSafely() {
+        val projects = listOf(
+            Project(name = "Album", genre = "", concept = "", songs = listOf(Song("Track 1")))
+        )
+
+        assertEquals(-1, normalizeProjectSelection(-1, projects.size))
+        assertEquals(-1, normalizeProjectSelection(4, projects.size))
+        assertEquals(0, normalizeProjectSelection(0, projects.size))
+        assertEquals(-1, normalizeTrackSelection(3, projects, 0))
+        assertEquals(-1, normalizeTrackSelection(0, projects, -1))
+        assertEquals(0, normalizeTrackSelection(0, projects, 0))
+    }
+
 }
