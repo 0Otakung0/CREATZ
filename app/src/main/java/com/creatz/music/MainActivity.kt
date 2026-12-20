@@ -2156,24 +2156,6 @@ private fun CREATZMainContent(
                             Spacer(Modifier.height(16.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val canGoPrevious = if (currentIndex >= 0 && !shuffleEnabled) {
-                                    currentIndex > 0
-                                } else {
-                                    val controller = player
-                                    controller != null && controller.currentMediaItemIndex > 0
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (currentIndex >= 0 && !shuffleEnabled) {
-                                            allDemos.getOrNull(currentIndex - 1)?.let {
-                                                selectedPlayerUri = it.third.uri
-                                                playDemo(it.third.uri)
-                                            }
-                                                           Row(
-                                Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -2185,12 +2167,10 @@ private fun CREATZMainContent(
                                     },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Default.Shuffle,
+                                    Icon(Icons.Default.Shuffle,
                                         contentDescription = if (shuffleEnabled) "Turn shuffle off" else "Turn shuffle on",
                                         modifier = Modifier.size(27.dp),
-                                        tint = if (shuffleEnabled) accent else Color(0xFFBEB8C5)
-                                    )
+                                        tint = if (shuffleEnabled) accent else Color(0xFFBEB8C5))
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(50),
@@ -2198,16 +2178,12 @@ private fun CREATZMainContent(
                                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        val canGoPrevious = if (currentIndex >= 0 && !shuffleEnabled) {
-                                            currentIndex > 0
-                                        } else {
-                                            val controller = player
-                                            controller != null && controller.currentMediaItemIndex > 0
-                                        }
+                                        val canGoPrevious = if (currentIndex >= 0 && !shuffleEnabled) currentIndex > 0
+                                            else player?.let { it.currentMediaItemIndex > 0 } == true
                                         IconButton(
                                             onClick = {
                                                 if (currentIndex >= 0 && !shuffleEnabled) {
@@ -2218,9 +2194,9 @@ private fun CREATZMainContent(
                                                 } else player?.seekToPreviousMediaItem()
                                             },
                                             enabled = canGoPrevious,
-                                            modifier = Modifier.size(52.dp)
+                                            modifier = Modifier.size(50.dp)
                                         ) {
-                                            Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(34.dp),
+                                            Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(33.dp),
                                                 tint = if (canGoPrevious) Color.White else Color(0xFF77717E))
                                         }
                                         FilledIconButton(
@@ -2229,19 +2205,11 @@ private fun CREATZMainContent(
                                             shape = RoundedCornerShape(50),
                                             colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
                                         ) {
-                                            Icon(
-                                                if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                "Play or pause",
-                                                modifier = Modifier.size(42.dp),
-                                                tint = Color.White
-                                            )
+                                            Icon(if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                "Play or pause", modifier = Modifier.size(42.dp), tint = Color.White)
                                         }
-                                        val canGoNext = if (currentIndex >= 0 && !shuffleEnabled) {
-                                            currentIndex < allDemos.lastIndex
-                                        } else {
-                                            val controller = player
-                                            controller != null && controller.currentMediaItemIndex < controller.mediaItemCount - 1
-                                        }
+                                        val canGoNext = if (currentIndex >= 0 && !shuffleEnabled) currentIndex < allDemos.lastIndex
+                                            else player?.let { it.currentMediaItemIndex < it.mediaItemCount - 1 } == true
                                         IconButton(
                                             onClick = {
                                                 if (currentIndex >= 0 && !shuffleEnabled) {
@@ -2252,9 +2220,9 @@ private fun CREATZMainContent(
                                                 } else player?.seekToNextMediaItem()
                                             },
                                             enabled = canGoNext,
-                                            modifier = Modifier.size(52.dp)
+                                            modifier = Modifier.size(50.dp)
                                         ) {
-                                            Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(34.dp),
+                                            Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(33.dp),
                                                 tint = if (canGoNext) Color.White else Color(0xFF77717E))
                                         }
                                     }
@@ -2267,12 +2235,10 @@ private fun CREATZMainContent(
                                     },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Default.Repeat,
+                                    Icon(Icons.Default.Repeat,
                                         contentDescription = if (repeatOne) "Repeat one enabled" else "Repeat off",
                                         modifier = Modifier.size(27.dp),
-                                        tint = if (repeatOne) accent else Color(0xFFBEB8C5)
-                                    )
+                                        tint = if (repeatOne) accent else Color(0xFFBEB8C5))
                                 }
                             }
                             Spacer(Modifier.height(27.dp))
