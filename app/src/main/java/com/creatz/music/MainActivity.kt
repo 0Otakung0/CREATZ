@@ -479,6 +479,17 @@ private fun CREATZMainContent(
     val persistenceExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
+    // Release the app's background workers when this screen leaves composition.
+    // shutdown() lets already-running file operations finish without accepting new work.
+    DisposableEffect(backupExecutor, lyricsExecutor, analysisExecutor, persistenceExecutor) {
+        onDispose {
+            backupExecutor.shutdown()
+            lyricsExecutor.shutdown()
+            analysisExecutor.shutdown()
+            persistenceExecutor.shutdown()
+        }
+    }
+
     val controllerFuture = remember(ctx) {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
         MediaController.Builder(ctx, token).buildAsync()
