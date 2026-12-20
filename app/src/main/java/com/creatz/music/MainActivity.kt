@@ -1945,7 +1945,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
-                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(42.dp))
+                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp))
                         }
                         Column(
                             Modifier.fillMaxSize().background(
@@ -1964,9 +1964,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 Text("CREATZ PLAYER", color = muted, style = MaterialTheme.typography.labelSmall)
                             }
                             Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { selectedPlayerUri = null }) {
-                                Icon(Icons.Default.ExpandMore, "Minimize player", tint = muted)
-                            }
+                            Spacer(Modifier.size(48.dp))
                         }
                         Spacer(Modifier.height(18.dp))
                         if (current != null) {
@@ -1990,70 +1988,78 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                    Canvas(Modifier.matchParentSize().blur(13.dp)) {
-                                        // Diffuse artwork-edge bloom: avoid the segmented LED-frame appearance.
+                                    Canvas(Modifier.matchParentSize()) {
+                                        // Eight soft light blooms follow the artwork perimeter; each reacts to
+                                        // a different group of FFT bands instead of drawing a hard LED frame.
                                         val frame = visualizerFrame
                                         val active = playingUri != null && playingUri == selectedPlayerUri
-                                        var totalEnergy = 0f
-                                        var lowEnergy = 0f
-                                        var highEnergy = 0f
-                                        if (active) {
-                                            for (index in visualizerBars.indices) {
-                                                val value = visualizerBars[index]
-                                                totalEnergy += value
-                                                if (index < 8) lowEnergy += value
-                                                if (index >= 16) highEnergy += value
-                                            }
-                                        }
-                                        val energy = if (active) (totalEnergy / visualizerBars.size).coerceIn(0f, 1f) else 0f
-                                        val low = if (active) (lowEnergy / 8f).coerceIn(0f, 1f) else 0f
-                                        val high = if (active) (highEnergy / 16f).coerceIn(0f, 1f) else 0f
                                         val inset = 10.dp.toPx()
-                                        val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                                        val corner = androidx.compose.ui.geometry.CornerRadius(29.dp.toPx())
-                                        val bloom = Brush.sweepGradient(
-                                            listOf(
-                                                accent.copy(alpha = 0.12f + low * 0.24f),
-                                                violet.copy(alpha = 0.10f + high * 0.22f),
-                                                Color(0xFFFF8AB5).copy(alpha = 0.12f + energy * 0.25f),
-                                                accent.copy(alpha = 0.12f + low * 0.24f)
+                                        val radiusBase = size.minDimension * 0.19f
+                                        val pulse = if (active) 0.96f + (frame % 5) * 0.01f else 1f
+                                        for (point in 0 until 8) {
+                                            var bandEnergy = 0f
+                                            if (active) {
+                                                val firstBand = point * 4
+                                                for (band in firstBand until firstBand + 4) {
+                                                    bandEnergy += visualizerBars[band]
+                                                }
+                                                bandEnergy = (bandEnergy / 4f).coerceIn(0f, 1f)
+                                            }
+                                            val center = when (point) {
+                                                0 -> Offset(inset, inset)
+                                                1 -> Offset(size.width * 0.5f, inset)
+                                                2 -> Offset(size.width - inset, inset)
+                                                3 -> Offset(size.width - inset, size.height * 0.5f)
+                                                4 -> Offset(size.width - inset, size.height - inset)
+                                                5 -> Offset(size.width * 0.5f, size.height - inset)
+                                                6 -> Offset(inset, size.height - inset)
+                                                else -> Offset(inset, size.height * 0.5f)
+                                            }
+                                            val tint = when (point % 4) {
+                                                0 -> accent
+                                                1 -> violet
+                                                2 -> Color(0xFFFF8AB5)
+                                                else -> Color(0xFF9C8BFF)
+                                            }
+                                            val glowAlpha = (0.045f + bandEnergy * 0.48f) * pulse
+                                            val radius = radiusBase * (0.78f + bandEnergy * 0.58f)
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        tint.copy(alpha = glowAlpha),
+                                                        tint.copy(alpha = glowAlpha * 0.34f),
+                                                        Color.Transparent
+                                                    ),
+                                                    center = center,
+                                                    radius = radius
+                                                ),
+                                                radius = radius,
+                                                center = center
                                             )
-                                        )
-                                        drawRoundRect(
-                                            brush = bloom,
-                                            topLeft = Offset(inset, inset),
-                                            size = rectSize,
-                                            cornerRadius = corner,
-                                            style = Stroke(width = (17f + energy * 13f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            brush = bloom,
-                                            topLeft = Offset(inset + 3.dp.toPx(), inset + 3.dp.toPx()),
-                                            size = Size(rectSize.width - 6.dp.toPx(), rectSize.height - 6.dp.toPx()),
-                                            cornerRadius = corner,
-                                            style = Stroke(width = (5f + energy * 4f).dp.toPx())
-                                        )
+                                        }
                                     }                                }
                             }
                             Spacer(Modifier.height(27.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        current.third.name,
+                                        current.second.name,
                                         style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,
                                         maxLines = 2
                                     )
                                     Text(
-                                        "Unknown",
+                                        current.second.genre.ifBlank {
+                                            if (currentIndex >= 0) "DEMO VERSION" else "AUDIO FILE"
+                                        },
                                         color = Color(0xFFE0B5C7),
                                         style = MaterialTheme.typography.titleMedium,
                                         modifier = Modifier.padding(top = 5.dp),
                                         maxLines = 1
                                     )
                                     Text(
-                                        current.first.name,
+                                        if (currentIndex >= 0) "${current.first.name} • ${current.third.name}" else current.first.name,
                                         color = Color(0xFFCBC5D0),
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.padding(top = 2.dp),
