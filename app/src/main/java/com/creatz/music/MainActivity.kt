@@ -1049,6 +1049,8 @@ private fun CREATZMainContent(
                         // single persistence worker writes it last.
                         save()
                         opened = -1
+                        selectedTrack = -1
+                        editingTrack = -1
                         page = 0
                         compareA = null
                         compareB = null
