@@ -24,8 +24,8 @@ import kotlin.math.sqrt
 class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
     init {
-        require(inputRate > 0) { "Input sample rate must be positive." }
-        require(windowSeconds.isFinite() && windowSeconds > 0.0) {
+        require(inputRate >= 8000) { "Input sample rate must be at least 8 kHz." }
+        require(windowSeconds.isFinite() && windowSeconds in 0.01..120.0) {
             "Analysis window must be a finite positive duration."
         }
     }
@@ -59,7 +59,7 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
     private var decimAcc = 0f
     private var decimCount = 0
 
-    private val envCapacity = (windowSeconds * framesPerSecond).toInt()
+    private val envCapacity = (windowSeconds * framesPerSecond).toInt().coerceAtLeast(1)
     private val envelope = DoubleArray(envCapacity)
     private var envWrite = 0
     private var envCount = 0
@@ -82,6 +82,7 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
     /** Feed 16-bit PCM mono samples as they arrive from the microphone. */
     fun feed(samples: ShortArray, count: Int) {
+        require(count in 0..samples.size) { "Sample count must fit the supplied PCM buffer." }
         for (i in 0 until count) {
             val s = samples[i] / 32768f
             if (decimation == 2) {
