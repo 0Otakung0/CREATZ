@@ -2918,7 +2918,7 @@ private fun SettingPreference(
         Modifier.fillMaxWidth().padding(bottom = 10.dp),
         color = surface,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else Color(0x14000000),
+        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else Color(0x14000000)),
         shadowElevation = 6.dp
     ) {
         Row(
