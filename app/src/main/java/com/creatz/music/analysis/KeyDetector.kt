@@ -27,6 +27,13 @@ import kotlin.math.sqrt
  */
 class KeyDetector(inputRate: Int, memorySeconds: Double = 30.0) {
 
+    init {
+        require(inputRate > 0) { "Input sample rate must be positive." }
+        require(memorySeconds.isFinite() && memorySeconds >= 0.0) {
+            "Key memory duration must be finite and non-negative."
+        }
+    }
+
     data class Estimate(
         /** Pitch class of the tonic, 0 = C … 11 = B. */
         val tonic: Int,
