@@ -483,7 +483,7 @@ private fun CREATZMainContent(
         CoalescingSaver<List<Project>>(
             executor = persistenceExecutor,
             persist = { snapshot ->
-                prefs.edit().putString("projects", serializeProjects(snapshot)).apply()
+                check(prefs.edit().putString("projects", serializeProjects(snapshot)).commit()) { "Could not persist project snapshot." }
             },
             onError = { error ->
                 android.util.Log.e("CREATZ", "Could not save project snapshot", error)
