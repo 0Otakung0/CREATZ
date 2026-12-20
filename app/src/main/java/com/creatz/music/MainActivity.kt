@@ -2130,24 +2130,7 @@ private fun CREATZMainContent(
                                         maxLines = 1
                                     )
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(25.dp))
-                                    IconButton(
-                                        onClick = {
-                                            shuffleEnabled = !shuffleEnabled
-                                            prefs.edit().putBoolean("setting_shuffle", shuffleEnabled).apply()
-                                            player?.shuffleModeEnabled = shuffleEnabled
-                                        },
-                                        modifier = Modifier.size(42.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Shuffle,
-                                            contentDescription = if (shuffleEnabled) "Turn shuffle off" else "Turn shuffle on",
-                                            tint = if (shuffleEnabled) accent else Color(0xFFBEB8C5),
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
+                                Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(25.dp))
                             }
                             Slider(
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
@@ -2189,52 +2172,107 @@ private fun CREATZMainContent(
                                                 selectedPlayerUri = it.third.uri
                                                 playDemo(it.third.uri)
                                             }
-                                        } else {
-                                            player?.seekToPreviousMediaItem()
-                                        }
+                                                           Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        shuffleEnabled = !shuffleEnabled
+                                        prefs.edit().putBoolean("setting_shuffle", shuffleEnabled).apply()
+                                        player?.shuffleModeEnabled = shuffleEnabled
                                     },
-                                    enabled = canGoPrevious,
-                                    modifier = Modifier.size(54.dp)
-                                ) {
-                                    Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(35.dp),
-                                        tint = if (currentIndex > 0) Color.White else Color(0xFF77717E))
-                                }
-                                FilledIconButton(
-                                    onClick = { playDemo(current.third.uri) },
-                                    modifier = Modifier.size(76.dp),
-                                    shape = RoundedCornerShape(26.dp),
-                                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
-                                        if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        "Play or pause",
-                                        modifier = Modifier.size(42.dp),
-                                        tint = Color.White
+                                        Icons.Default.Shuffle,
+                                        contentDescription = if (shuffleEnabled) "Turn shuffle off" else "Turn shuffle on",
+                                        modifier = Modifier.size(27.dp),
+                                        tint = if (shuffleEnabled) accent else Color(0xFFBEB8C5)
                                     )
                                 }
-                                val canGoNext = if (currentIndex >= 0 && !shuffleEnabled) {
-                                    currentIndex < allDemos.lastIndex
-                                } else {
-                                    val controller = player
-                                    controller != null &&
-                                        controller.currentMediaItemIndex < controller.mediaItemCount - 1
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.10f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val canGoPrevious = if (currentIndex >= 0 && !shuffleEnabled) {
+                                            currentIndex > 0
+                                        } else {
+                                            val controller = player
+                                            controller != null && controller.currentMediaItemIndex > 0
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (currentIndex >= 0 && !shuffleEnabled) {
+                                                    allDemos.getOrNull(currentIndex - 1)?.let {
+                                                        selectedPlayerUri = it.third.uri
+                                                        playDemo(it.third.uri)
+                                                    }
+                                                } else player?.seekToPreviousMediaItem()
+                                            },
+                                            enabled = canGoPrevious,
+                                            modifier = Modifier.size(52.dp)
+                                        ) {
+                                            Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(34.dp),
+                                                tint = if (canGoPrevious) Color.White else Color(0xFF77717E))
+                                        }
+                                        FilledIconButton(
+                                            onClick = { playDemo(current.third.uri) },
+                                            modifier = Modifier.size(76.dp),
+                                            shape = RoundedCornerShape(50),
+                                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
+                                        ) {
+                                            Icon(
+                                                if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                "Play or pause",
+                                                modifier = Modifier.size(42.dp),
+                                                tint = Color.White
+                                            )
+                                        }
+                                        val canGoNext = if (currentIndex >= 0 && !shuffleEnabled) {
+                                            currentIndex < allDemos.lastIndex
+                                        } else {
+                                            val controller = player
+                                            controller != null && controller.currentMediaItemIndex < controller.mediaItemCount - 1
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (currentIndex >= 0 && !shuffleEnabled) {
+                                                    allDemos.getOrNull(currentIndex + 1)?.let {
+                                                        selectedPlayerUri = it.third.uri
+                                                        playDemo(it.third.uri)
+                                                    }
+                                                } else player?.seekToNextMediaItem()
+                                            },
+                                            enabled = canGoNext,
+                                            modifier = Modifier.size(52.dp)
+                                        ) {
+                                            Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(34.dp),
+                                                tint = if (canGoNext) Color.White else Color(0xFF77717E))
+                                        }
+                                    }
                                 }
                                 IconButton(
                                     onClick = {
-                                        if (currentIndex >= 0 && !shuffleEnabled) {
-                                            allDemos.getOrNull(currentIndex + 1)?.let {
-                                                selectedPlayerUri = it.third.uri
-                                                playDemo(it.third.uri)
-                                            }
-                                        } else {
-                                            player?.seekToNextMediaItem()
-                                        }
+                                        repeatOne = !repeatOne
+                                        prefs.edit().putBoolean("setting_repeat_one", repeatOne).apply()
+                                        player?.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                                     },
-                                    enabled = canGoNext,
-                                    modifier = Modifier.size(54.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(35.dp),
-                                        tint = if (currentIndex >= 0 && currentIndex < allDemos.lastIndex) Color.White else Color(0xFF77717E))
+                                    Icon(
+                                        Icons.Default.Repeat,
+                                        contentDescription = if (repeatOne) "Repeat one enabled" else "Repeat off",
+                                        modifier = Modifier.size(27.dp),
+                                        tint = if (repeatOne) accent else Color(0xFFBEB8C5)
+                                    )
                                 }
                             }
                             Spacer(Modifier.height(27.dp))
