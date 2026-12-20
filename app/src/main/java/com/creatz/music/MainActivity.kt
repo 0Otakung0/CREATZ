@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -2106,7 +2107,58 @@ private fun CREATZMainContent(
                     shape = RoundedCornerShape(0.dp),
                     color = Color(0xFF111019)
                 ) {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().drawWithContent {
+                        drawContent()
+                        val edgeActive = playingUri != null && playingUri == selectedPlayerUri
+                        val edgeInset = 5.dp.toPx()
+                        val edgeTravel = 15.dp.toPx()
+                        val edgePoints = visualizerBars.indices.map { index ->
+                            val level = if (edgeActive) visualizerBars[index].coerceIn(0f, 1f) else 0f
+                            val displacement = level * edgeTravel
+                            when (index) {
+                                in 0..7 -> {
+                                    val fraction = index / 7f
+                                    Offset(size.width * fraction, edgeInset + displacement)
+                                }
+                                in 8..15 -> {
+                                    val fraction = (index - 8) / 7f
+                                    Offset(size.width - edgeInset - displacement, size.height * fraction)
+                                }
+                                in 16..23 -> {
+                                    val fraction = (index - 16) / 7f
+                                    Offset(size.width * (1f - fraction), size.height - edgeInset - displacement)
+                                }
+                                else -> {
+                                    val fraction = (index - 24) / 7f
+                                    Offset(edgeInset + displacement, size.height * (1f - fraction))
+                                }
+                            }
+                        }
+                        if (edgePoints.size >= 32) {
+                            val edgePath = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(edgePoints.first().x, edgePoints.first().y)
+                                edgePoints.drop(1).forEach { lineTo(it.x, it.y) }
+                                close()
+                            }
+                            val glowAlpha = if (edgeActive) 0.30f else 0.055f
+                            val edgeBrush = Brush.sweepGradient(
+                                listOf(
+                                    accent.copy(alpha = glowAlpha),
+                                    violet.copy(alpha = glowAlpha * 0.95f),
+                                    Color(0xFFFF8AB5).copy(alpha = glowAlpha),
+                                    Color(0xFF9C8BFF).copy(alpha = glowAlpha * 0.9f),
+                                    accent.copy(alpha = glowAlpha)
+                                )
+                            )
+                            drawPath(edgePath, edgeBrush, style = Stroke(width = 20.dp.toPx()))
+                            drawPath(edgePath, edgeBrush, style = Stroke(width = 5.dp.toPx()))
+                            drawPath(
+                                edgePath,
+                                edgeBrush,
+                                style = Stroke(width = 1.5.dp.toPx())
+                            )
+                        }
+                    }) {
                         current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
                             CoverArt(artworkUri, Modifier.fillMaxSize().blur(32.dp))
                         }
