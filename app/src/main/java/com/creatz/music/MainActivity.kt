@@ -203,6 +203,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Match the Android navigation area to the app canvas to avoid a white strip below the dock.
+        window.statusBarColor = android.graphics.Color.rgb(17, 16, 21)
+        window.navigationBarColor = android.graphics.Color.rgb(13, 12, 17)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+        }
         incomingAudioUris = extractAudioUris(intent)
         setContent { CREATZ(incomingAudioUris) { incomingAudioUris = emptyList() } }
     }
@@ -1163,6 +1169,7 @@ private fun CREATZMainContent(
             bottomBar = {
                 Column(
                     Modifier.fillMaxWidth()
+                        .navigationBarsPadding()
                         .background(
                             Brush.verticalGradient(
                                 if (isDarkMode) listOf(
@@ -1174,7 +1181,6 @@ private fun CREATZMainContent(
                                 )
                             )
                         )
-                        .navigationBarsPadding()
                 ) {
                     val activeDemo = projects.asSequence().flatMap { project ->
                         project.songs.asSequence().flatMap { song ->
@@ -2050,6 +2056,9 @@ private fun CREATZMainContent(
                     val window = (playerDialogView.parent as? DialogWindowProvider)?.window
                     window?.let {
                         WindowCompat.setDecorFitsSystemWindows(it, false)
+                        it.setBackgroundDrawableResource(android.R.color.transparent)
+                        it.statusBarColor = android.graphics.Color.TRANSPARENT
+                        it.navigationBarColor = android.graphics.Color.TRANSPARENT
                         it.setLayout(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -2335,55 +2344,7 @@ private fun CREATZMainContent(
                                 )
                                 PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—", dark = true)
                             }
-                            val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
-                                LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
-                            }
-                            if (current.second.lyrics.isNotBlank()) {
-                                val activeLyricIndex = lyricLines.indexOfLast { line ->
-                                    line.startMs != null && line.startMs <= playerPosition.toLong()
-                                }
-                                Spacer(Modifier.height(24.dp))
-                                Column(
-                                    Modifier.fillMaxWidth().background(Color(0xFF211E26), RoundedCornerShape(20.dp)).padding(18.dp)
-                                ) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("LYRICS", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.weight(1f))
-                                        Text(current.second.lyricsFormat, color = muted, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Spacer(Modifier.height(12.dp))
-                                    if (lyricLines.isEmpty()) {
-                                        Text("No readable lyric lines found.", color = muted)
-                                    } else {
-                                        lyricLines.forEachIndexed { index, line ->
-                                            val isActive = line.startMs != null && index == activeLyricIndex
-                                            Text(
-                                                line.text.ifBlank { "♪" },
-                                                color = if (isActive) Color.White else muted,
-                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                                style = if (isActive) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                Spacer(Modifier.height(18.dp))
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Color(0x66302B3A),
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
-                                ) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text("NO LYRICS YET", color = Color(0xFFB9B4C2),
-                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Text("Add lyrics from Track details to see them here while listening.",
-                                            color = Color(0xFFB9B4C2), style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(top = 6.dp))
-                                    }
-                                }
-                            }
+                            // Lyrics are displayed in the dedicated full-screen Lyrics view only.
                             if (current.third.note.isNotBlank()) {
                                 Spacer(Modifier.height(16.dp))
                                 Surface(
@@ -2957,9 +2918,9 @@ private fun PlayerInfoTile(modifier: Modifier, label: String, value: String, dar
         Column(Modifier.background(
             if (dark) Brush.linearGradient(listOf(Color(0x553C3548), Color(0x33201D29))) else themedGlass
         ).padding(16.dp)) {
-            Text(label, color = if (dark) Color(0xFFB9B4C2) else scheme.onSurfaceVariant,
+            Text(label, color = if (dark) Color.White else scheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text(value, color = scheme.onSurface,
+            Text(value, color = if (dark) Color.White else scheme.onSurface,
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 6.dp), maxLines = 1)
         }
