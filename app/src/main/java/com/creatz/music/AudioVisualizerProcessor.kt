@@ -119,7 +119,7 @@ internal class VisualizerAudioProcessor : BaseAudioProcessor() {
         AudioVisualizerState.publish(bands)
     }
 
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) = resetAnalysis()
+    override fun onFlush() = resetAnalysis()
 
     override fun onReset() {
         channels = 0
@@ -148,7 +148,6 @@ internal class VisualizerRenderersFactory(context: Context) : DefaultRenderersFa
         enableAudioOutputPlaybackParams: Boolean
     ): AudioSink = DefaultAudioSink.Builder(context)
         .setEnableFloatOutput(enableFloatOutput)
-        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
         .setAudioProcessors(arrayOf(visualizerProcessor))
         .build()
 }
