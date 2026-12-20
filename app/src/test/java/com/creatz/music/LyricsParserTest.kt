@@ -78,4 +78,12 @@ class LyricsParserTest {
         assertEquals("Keep this line", lines.single().text)
     }
 
+    @Test fun lrcIgnoresUtf8ByteOrderMarkBeforeFirstTimestamp() {
+        val lines = LyricsParser.parse("\uFEFF[00:01.25]First lyric", "LRC")
+
+        assertEquals(1, lines.size)
+        assertEquals(1250L, lines.single().startMs)
+        assertEquals("First lyric", lines.single().text)
+    }
+
 }
