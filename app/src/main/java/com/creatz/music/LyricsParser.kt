@@ -15,6 +15,7 @@ object LyricsParser {
         return runCatching {
             when (format.uppercase()) {
                 "LRC" -> parseLrc(content)
+                "QRC" -> parseQrc(content)
                 "TTML", "TTLM" -> parseTtml(content)
                 else -> parsePlainText(content)
             }
@@ -27,6 +28,16 @@ object LyricsParser {
             .filter { it.isNotBlank() }
             .map { LyricLine(null, it) }
             .toList()
+
+    /**
+     * QRC stores line timestamps like LRC and may add inline word timing tags.
+     * The current player model is line-based, so preserve line timing and strip
+     * word tags cleanly rather than displaying raw timing markup.
+     */
+    private fun parseQrc(content: String): List<LyricLine> {
+        val withoutWordTiming = content.replace(Regex("""<[^>]*>"""), "")
+        return parseLrc(withoutWordTiming)
+    }
 
     private fun parseLrc(content: String): List<LyricLine> {
         val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
@@ -75,7 +86,9 @@ object LyricsParser {
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> {
-                    if (parser.name.substringAfter(':').equals("p", ignoreCase = true)) {
+                    val tagName = parser.name.substringAfter(':')
+                    if (inParagraph && tagName.equals("br", ignoreCase = true)) paragraphText.append('\n')
+                    if (tagName.equals("p", ignoreCase = true)) {
                         inParagraph = true
                         paragraphStart = parseTtmlTime(attribute("begin"))
                         paragraphEnd = parseTtmlTime(attribute("end"))
@@ -90,7 +103,9 @@ object LyricsParser {
                 }
                 XmlPullParser.END_TAG -> {
                     if (parser.name.substringAfter(':').equals("p", ignoreCase = true) && inParagraph) {
-                        val text = paragraphText.toString().replace(Regex("\\s+"), " ").trim()
+                        val text = paragraphText.toString().replace("\r\n", "\n")
+                            .lines().map { it.replace(Regex("[\\t ]+"), " ").trim() }
+                            .filter { it.isNotEmpty() }.joinToString("\n")
                         if (text.isNotBlank()) lines += LyricLine(paragraphStart, text)
                         inParagraph = false
                         paragraphStart = null

@@ -1,10 +1,12 @@
 package com.creatz.music
 
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,11 +14,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,8 +36,22 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +64,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.util.concurrent.Executors
@@ -50,16 +73,22 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
+import coil3.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
-private val bg = Color(0xFF101013)
-private val card = Color(0xFF1D1D23)
-private val muted = Color(0xFF9B9BA5)
-private val accent = Color(0xFFCE82A0)
+private val bg = Color(0xFFF7F7F9)
+private val card = Color.White
+private val muted = Color(0xFF77777F)
+private val accent = Color(0xFFE51D3E)
+private val violet = Color(0xFFB8A8F5)
+private val softPink = Color(0xFFE51D3E)
+private val warmWhite = Color(0xFF111114)
+private val glassBorder = Color(0x14000000)
+private val glassFill = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.72f)))
 
 private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
 private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
@@ -132,7 +161,7 @@ private fun parseProjects(json: String): List<Project> = runCatching {
         ).copy(
             coverUri = p.optString("coverUri"),
             moodboard = p.optString("moodboard"),
-            kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
+            kind = p.optString("kind", "Album").let { kind -> when (kind) { "Single" -> "Single"; "EP" -> "EP"; else -> "Album" } },
             stage = p.optString("stage", "Concept").ifBlank { "Concept" }
         )
     }
@@ -172,30 +201,82 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
 }
 
 class MainActivity : ComponentActivity() {
+    private var incomingAudioUris by mutableStateOf<List<Uri>>(emptyList())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CREATZ() }
+        incomingAudioUris = extractAudioUris(intent)
+        setContent { CREATZ(incomingAudioUris) { incomingAudioUris = emptyList() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingAudioUris = extractAudioUris(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractAudioUris(source: Intent?): List<Uri> {
+        if (source == null) return emptyList()
+        val clipUris = source.clipData?.let { clip ->
+            (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).uri }
+        }.orEmpty()
+        val uris = when (source.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(source.data).ifEmpty { clipUris }
+            Intent.ACTION_SEND -> clipUris.ifEmpty {
+                listOfNotNull(source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            }
+            Intent.ACTION_SEND_MULTIPLE -> clipUris.ifEmpty {
+                source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            }
+            else -> emptyList()
+        }
+        return uris.distinct()
     }
 }
 
 @Composable
-fun CREATZ() {
-    var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(650)
-        showSplash = false
+fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
+    val context = LocalContext.current
+    val appearancePrefs = remember { context.getSharedPreferences("creatz", 0) }
+    var isDarkMode by remember { mutableStateOf(appearancePrefs.getBoolean("setting_dark_mode", false)) }
+    var showSplash by remember {
+        mutableStateOf(!appearancePrefs.getBoolean("has_completed_first_launch", false))
     }
-    if (showSplash) {
-        CREATZLoadingScreen()
-    } else {
-        CREATZMainContent()
+    LaunchedEffect(Unit) {
+        if (showSplash) {
+            delay(650)
+            appearancePrefs.edit().putBoolean("has_completed_first_launch", true).apply()
+            showSplash = false
+        }
+    }
+    MaterialTheme(colorScheme = if (isDarkMode) darkColorScheme(
+        primary = accent, onPrimary = Color.White, secondary = violet, onSecondary = Color.White,
+        background = Color(0xFF101014), onBackground = Color(0xFFF5F3F7),
+        surface = Color(0xFF1B1920), onSurface = Color(0xFFF5F3F7),
+        surfaceVariant = Color(0xFF292630), onSurfaceVariant = Color(0xFFBEB8C5)
+    ) else lightColorScheme(
+        primary = accent, onPrimary = Color.White, secondary = violet, onSecondary = warmWhite,
+        background = bg, onBackground = warmWhite, surface = card, onSurface = warmWhite,
+        surfaceVariant = Color(0xFFF0F0F3), onSurfaceVariant = muted
+    )) {
+        if (showSplash) CREATZLoadingScreen()
+        else CREATZMainContent(
+            incomingAudioUris,
+            onIncomingAudioHandled,
+            isDarkMode,
+            onDarkModeChange = {
+                isDarkMode = it
+                appearancePrefs.edit().putBoolean("setting_dark_mode", it).apply()
+            }
+        )
     }
 }
 
 @Composable
 private fun CREATZLoadingScreen() {
     Box(
-        modifier = Modifier.fillMaxSize().background(bg),
+        modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.White, Color(0xFFF4F4F7), bg), radius = 900f)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -204,12 +285,12 @@ private fun CREATZLoadingScreen() {
         ) {
             Box(
                 modifier = Modifier.size(92.dp)
-                    .background(Color(0xFF241923), RoundedCornerShape(26.dp)),
+                    .background(Color(0xFF111114), RoundedCornerShape(26.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     "C",
-                    color = accent,
+                    color = Color.White,
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Black
                 )
@@ -217,7 +298,7 @@ private fun CREATZLoadingScreen() {
             Spacer(Modifier.height(22.dp))
             Text(
                 "CREATZ",
-                color = Color.White,
+                color = warmWhite,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 5.sp
@@ -247,8 +328,32 @@ private fun CREATZLoadingScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CREATZMainContent() {
+private fun CREATZMainContent(
+    incomingAudioUris: List<Uri>,
+    onIncomingAudioHandled: () -> Unit,
+    isDarkMode: Boolean,
+    onDarkModeChange: (Boolean) -> Unit
+) {
+    // A single theme-aware palette is shared by every screen and bottom control.
+    val bg = if (isDarkMode) Color(0xFF101014) else Color(0xFFF7F7F9)
+    val card = if (isDarkMode) Color(0xFF1C1922) else Color.White
+    val muted = if (isDarkMode) Color(0xFFBEB8C5) else Color(0xFF77777F)
+    val warmWhite = if (isDarkMode) Color(0xFFF5F3F7) else Color(0xFF111114)
+    val glassFill = remember(isDarkMode) {
+        if (isDarkMode) Brush.linearGradient(listOf(Color(0xCC292431), Color(0xB31B1822)))
+        else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.72f)))
+    }
+    val glassBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0x14000000)
     val ctx = LocalContext.current
+    // Keep expensive artwork and glow effects lighter on devices with a small memory budget.
+    val isLowRamDevice = remember(ctx) {
+        runCatching {
+            val manager = ctx.getSystemService(ActivityManager::class.java)
+            val memoryInfo = ActivityManager.MemoryInfo()
+            manager?.getMemoryInfo(memoryInfo)
+            manager?.isLowRamDevice == true || memoryInfo.totalMem <= 5L * 1024L * 1024L * 1024L
+        }.getOrDefault(false)
+    }
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
     fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
@@ -257,7 +362,11 @@ private fun CREATZMainContent() {
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
-    var page by remember { mutableIntStateOf(0) }
+    var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
+    var shuffleEnabled by remember { mutableStateOf(prefs.getBoolean("setting_shuffle", false)) }
+    var page by remember {
+        mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 4))
+    }
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
             .getOrDefault("0.1")
@@ -274,8 +383,8 @@ private fun CREATZMainContent() {
     }
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
-    var opened by remember { mutableIntStateOf(-1) }
-    var selectedTrack by remember { mutableIntStateOf(-1) }
+    var opened by remember { mutableIntStateOf(prefs.getInt("session_opened_project", -1)) }
+    var selectedTrack by remember { mutableIntStateOf(prefs.getInt("session_selected_track", -1)) }
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
     }
@@ -327,12 +436,53 @@ private fun CREATZMainContent() {
     var pendingMetadataUri by remember { mutableStateOf<String?>(null) }
     val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
     val analysisStates = remember { mutableStateMapOf<String, String>() }
-    var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
+    var selectedPlayerUri by remember {
+        mutableStateOf(prefs.getString("session_player_uri", null))
+    }
+    var showLyricsScreen by remember { mutableStateOf(false) }
+    var showQueueScreen by remember { mutableStateOf(false) }
+    // Player.Listener is keyed by the controller, so read the latest dialog selection.
+    val currentSelectedPlayerUri by rememberUpdatedState(selectedPlayerUri)
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
+    // Reuse the UI-side band buffer; the frame counter invalidates only draw reads.
+    val visualizerBars = remember { FloatArray(32) }
+    val latestVisualizerBands = remember { FloatArray(32) }
+    var visualizerFrame by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(playingUri, selectedPlayerUri) {
+        // The animated halo is only visible in Now Playing; do not spend CPU updating it
+        // while audio continues in the background or the player sheet is closed.
+        if (playingUri != null && playingUri == selectedPlayerUri) {
+            var previousFrameNanos = System.nanoTime()
+            while (true) {
+                val frameNanos = System.nanoTime()
+                val deltaSeconds = ((frameNanos - previousFrameNanos) / 1_000_000_000f)
+                    .coerceIn(0.001f, 0.05f)
+                previousFrameNanos = frameNanos
+                AudioVisualizerState.copySnapshotInto(latestVisualizerBands)
+                for (index in visualizerBars.indices) {
+                    visualizerBars[index] = smoothVisualizerBand(
+                        previous = visualizerBars[index],
+                        target = latestVisualizerBands[index],
+                        deltaSeconds = deltaSeconds
+                    )
+                }
+                visualizerFrame++
+                // Use 50 FPS on low-memory devices and a display-paced cadence elsewhere.
+                delay(if (isLowRamDevice) 20 else 16)
+            }
+        } else {
+            visualizerBars.fill(0f)
+            visualizerFrame++
+        }
+    }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val lyricsExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val persistenceExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val controllerFuture = remember(ctx) {
@@ -345,6 +495,8 @@ private fun CREATZMainContent() {
             runCatching { controllerFuture.get() }
                 .onSuccess { controller ->
                     player = controller
+                    controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                    controller.shuffleModeEnabled = shuffleEnabled
                     val restoredUri = controller.currentMediaItem?.localConfiguration?.uri?.toString()
                     activeDemoUri = restoredUri
                     playingUri = if (controller.isPlaying) restoredUri else null
@@ -359,6 +511,46 @@ private fun CREATZMainContent() {
         }
     }
 
+    LaunchedEffect(incomingAudioUris, player) {
+        if (incomingAudioUris.isEmpty()) return@LaunchedEffect
+        val controller = player ?: return@LaunchedEffect
+        val items = incomingAudioUris.map { uri ->
+            val displayName = runCatching {
+                ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Audio file"
+            val externalMetadata = MediaMetadata.Builder()
+                .setTitle(displayName)
+                .setDisplayTitle(displayName)
+                .setArtist("CREATZ")
+                .setAlbumTitle("External audio")
+                .setIsPlayable(true)
+                .build()
+            MediaItem.Builder()
+                .setUri(uri)
+                .setMediaMetadata(externalMetadata)
+                .build()
+        }
+        val firstUri = incomingAudioUris.first()
+        runCatching {
+            controller.setMediaItems(items)
+            controller.prepare()
+            controller.play()
+        }.onSuccess {
+            activeDemoUri = firstUri.toString()
+            playingUri = firstUri.toString()
+            selectedPlayerUri = firstUri.toString()
+            playerPosition = 0
+            playerDuration = 0
+            playbackMessage = null
+        }.onFailure {
+            playbackMessage = "CREATZ couldn't open these audio files."
+        }
+        onIncomingAudioHandled()
+    }
+
     fun stopPlayback() {
         runCatching {
             player?.stop()
@@ -371,6 +563,9 @@ private fun CREATZMainContent() {
     }
 
     fun playDemo(uri: String) {
+        // Apply the preference consistently to every play entry point (library,
+        // project details, comparisons and queue controls), not just one screen.
+        if (autoOpenPlayer) selectedPlayerUri = uri
         val controller = player
         if (controller == null) {
             playbackMessage = "The audio player is still connecting. Please try again."
@@ -389,24 +584,42 @@ private fun CREATZMainContent() {
             return
         }
 
-        val details = projects.asSequence().flatMap { project ->
-            project.songs.asSequence().flatMap { song ->
-                song.demos.asSequence().map { demo -> Triple(project, song, demo) }
+        val queueDetails = projects.flatMap { project ->
+            project.songs.flatMap { song ->
+                song.demos.map { demo -> Triple(project, song, demo) }
             }
-        }.firstOrNull { it.third.uri == uri }
-
-        val metadata = MediaMetadata.Builder()
-            .setTitle(details?.third?.name ?: "CREATZ Demo")
-            .setArtist("Unknown")
-            .setAlbumTitle(details?.first?.name ?: "CREATZ")
-            .build()
-        val item = MediaItem.Builder()
-            .setUri(Uri.parse(uri))
-            .setMediaMetadata(metadata)
-            .build()
+        }
+        val startIndex = queueDetails.indexOfFirst { it.third.uri == uri }
+        val queueItems = if (startIndex >= 0) {
+            queueDetails.map { (project, _, demo) ->
+                val metadataBuilder = MediaMetadata.Builder()
+                    .setTitle(demo.name)
+                    .setDisplayTitle(demo.name)
+                    .setArtist(project.name)
+                    .setAlbumTitle(project.name)
+                    .setIsPlayable(true)
+                project.coverUri.takeIf { it.isNotBlank() }?.let {
+                    metadataBuilder.setArtworkUri(Uri.parse(it))
+                }
+                MediaItem.Builder()
+                    .setUri(Uri.parse(demo.uri))
+                    .setMediaMetadata(metadataBuilder.build())
+                    .build()
+            }
+        } else {
+            val externalMetadata = MediaMetadata.Builder()
+                .setTitle("CREATZ Demo")
+                .setDisplayTitle("CREATZ Demo")
+                .setArtist("CREATZ")
+                .setIsPlayable(true)
+                .build()
+            listOf(MediaItem.Builder().setUri(Uri.parse(uri)).setMediaMetadata(externalMetadata).build())
+        }
 
         runCatching {
-            controller.setMediaItem(item)
+            controller.setMediaItems(queueItems, if (startIndex >= 0) startIndex else 0, 0L)
+            controller.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            controller.shuffleModeEnabled = shuffleEnabled
             controller.prepare()
             controller.play()
         }.onSuccess {
@@ -432,12 +645,18 @@ private fun CREATZMainContent() {
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    activeDemoUri = mediaItem?.localConfiguration?.uri?.toString()
+                    val currentUri = mediaItem?.localConfiguration?.uri?.toString()
+                    activeDemoUri = currentUri
+                    // A queue transition can happen without an isPlaying change callback.
+                    // Keep the open player dialog and its artwork on the newly active item.
+                    if (currentSelectedPlayerUri != null) selectedPlayerUri = currentUri
+                    playingUri = if (controller.isPlaying) currentUri else null
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
-                        controller.seekTo(0)
+                        // The queue advances automatically in order; only clear the
+                        // UI state after the final item has actually finished.
                         playingUri = null
                         playerPosition = 0
                     }
@@ -448,8 +667,21 @@ private fun CREATZMainContent() {
         }
     }
 
+    LaunchedEffect(page, opened, selectedTrack, selectedPlayerUri) {
+        prefs.edit()
+            .putInt("session_page", page)
+            .putInt("session_opened_project", opened)
+            .putInt("session_selected_track", selectedTrack)
+            .putString("session_player_uri", selectedPlayerUri)
+            .apply()
+    }
+
     fun save() {
-        prefs.edit().putString("projects", serializeProjects(projects)).apply()
+        val snapshot = projects
+        persistenceExecutor.execute {
+            val serialized = serializeProjects(snapshot)
+            prefs.edit().putString("projects", serialized).apply()
+        }
     }
 
     fun reorderTrack(projectIndex: Int, fromIndex: Int, toIndex: Int) {
@@ -467,7 +699,7 @@ private fun CREATZMainContent() {
     fun moveTrackToProject(sourceProjectIndex: Int, trackIndex: Int, targetProjectIndex: Int) {
         if (sourceProjectIndex !in projects.indices || targetProjectIndex !in projects.indices ||
             sourceProjectIndex == targetProjectIndex || trackIndex !in projects[sourceProjectIndex].songs.indices ||
-            projects[targetProjectIndex].kind != "Album") return
+            projects[targetProjectIndex].kind == "Single") return
         val updated = projects.toMutableList()
         val sourceSongs = updated[sourceProjectIndex].songs.toMutableList()
         val track = sourceSongs.removeAt(trackIndex)
@@ -499,7 +731,7 @@ private fun CREATZMainContent() {
         }
         analysisStates[uri] = "Analyzing…"
         analysisResults.remove(uri)
-        backupExecutor.execute {
+        analysisExecutor.execute {
             val result = runCatching { AudioAnalyzer.analyze(ctx, Uri.parse(uri)) }
             mainHandler.post {
                 result.onSuccess {
@@ -560,12 +792,21 @@ private fun CREATZMainContent() {
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
     var editReleaseCoverUri by remember { mutableStateOf("") }
+    var newProjectCoverUri by remember { mutableStateOf("") }
+    var artworkTarget by remember { mutableStateOf("create") }
     var artworkBusy by remember { mutableStateOf(false) }
     var artworkError by remember { mutableStateOf<String?>(null) }
+    var pendingArtworkCrop by remember { mutableStateOf<Bitmap?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
+    var newProjectStage by remember { mutableStateOf("Concept") }
 
-    DisposableEffect(backupExecutor) {
-        onDispose { backupExecutor.shutdown() }
+    DisposableEffect(backupExecutor, lyricsExecutor, analysisExecutor, persistenceExecutor) {
+        onDispose {
+            backupExecutor.shutdown()
+            lyricsExecutor.shutdown()
+            analysisExecutor.shutdown()
+            persistenceExecutor.shutdown()
+        }
     }
 
     val backupLauncher = rememberLauncherForActivityResult(
@@ -649,26 +890,44 @@ private fun CREATZMainContent() {
             backupBusy = true
             backupMessage = "Restoring backup…"
             backupExecutor.execute {
+                val extracted = mutableMapOf<String, String>()
+                val createdFiles = mutableListOf<File>()
+                var restoreCommitted = false
                 try {
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
                     val imageDirectory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
-                    val extracted = mutableMapOf<String, String>()
                     var metadataText: String? = null
                     var totalBytes = 0L
+                    var entryCount = 0
                     ctx.contentResolver.openInputStream(source)?.use { input ->
                         ZipInputStream(BufferedInputStream(input)).use { zip ->
                             var entry = zip.nextEntry
                             while (entry != null) {
+                                entryCount++
+                                if (entryCount > 10_000) throw IllegalArgumentException("Backup contains too many entries.")
                                 if (!entry.isDirectory && entry.name == "backup.json") {
-                                    val bytes = zip.readBytes()
-                                    if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
-                                    metadataText = String(bytes, Charsets.UTF_8)
+                                    // Enforce the metadata limit while reading; readBytes() would
+                                    // allocate the entire untrusted ZIP entry before checking it.
+                                    val metadata = ByteArrayOutputStream()
+                                    val buffer = ByteArray(8 * 1024)
+                                    var count = zip.read(buffer)
+                                    while (count >= 0) {
+                                        if (count > 0) {
+                                            if (metadata.size().toLong() + count > 20L * 1024 * 1024) {
+                                                throw IllegalArgumentException("Backup metadata is too large.")
+                                            }
+                                            metadata.write(buffer, 0, count)
+                                        }
+                                        count = zip.read(buffer)
+                                    }
+                                    metadataText = metadata.toString(Charsets.UTF_8.name())
                                 } else if (!entry.isDirectory && (entry.name.startsWith("audio/") || entry.name.startsWith("images/"))) {
                                     val fileName = entry.name.substringAfterLast('/')
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
                                     if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
                                         val targetDirectory = if (entry.name.startsWith("images/")) imageDirectory else audioDirectory
                                         val target = File.createTempFile("creatz_", "_$fileName", targetDirectory)
+                                        createdFiles += target
                                         target.outputStream().buffered().use { out ->
                                             val buffer = ByteArray(16 * 1024)
                                             var count = zip.read(buffer)
@@ -719,6 +978,18 @@ private fun CREATZMainContent() {
                     if (!prefs.edit().putString("projects", restoredJson).commit()) {
                         throw IllegalStateException("Could not save restored projects.")
                     }
+                    restoreCommitted = true
+                    // Restored media lives in dedicated directories. Once the new library is
+                    // committed, remove old restore files and duplicate ZIP entries that are
+                    // not referenced by the newly restored projects.
+                    val retainedFiles = extracted.values.toSet()
+                    listOf(audioDirectory, imageDirectory).forEach { directory ->
+                        runCatching {
+                            directory.listFiles()?.forEach { file ->
+                                if (file.absolutePath !in retainedFiles) file.delete()
+                            }
+                        }
+                    }
                     mainHandler.post {
                         projects = parseProjects(restoredJson)
                         opened = -1
@@ -730,6 +1001,9 @@ private fun CREATZMainContent() {
                         backupMessage = "Restore complete. ${projects.size} release(s) recovered."
                     }
                 } catch (error: Exception) {
+                    if (!restoreCommitted) {
+                        createdFiles.forEach { file -> runCatching { file.delete() } }
+                    }
                     mainHandler.post {
                         backupBusy = false
                         backupMessage = "Restore failed: ${error.message ?: "unknown error"}"
@@ -744,18 +1018,27 @@ private fun CREATZMainContent() {
             artworkBusy = true
             artworkError = null
             backupExecutor.execute {
-                val savedArtwork = runCatching {
-                    val artworkDirectory = File(ctx.filesDir, "album_artwork").apply { mkdirs() }
-                    val artworkFile = File(artworkDirectory, "cover_${System.currentTimeMillis()}.img")
-                    val input = ctx.contentResolver.openInputStream(uri)
+                val decoded = runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    val boundsInput = ctx.contentResolver.openInputStream(uri)
                         ?: throw IllegalStateException("The selected image could not be opened.")
-                    input.use { source -> artworkFile.outputStream().use { target -> source.copyTo(target) } }
-                    Uri.fromFile(artworkFile).toString()
+                    boundsInput.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        throw IllegalStateException("The selected file is not a supported image.")
+                    }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: throw IllegalStateException("The selected image could not be decoded.")
                 }
                 mainHandler.post {
                     artworkBusy = false
-                    savedArtwork.onSuccess { editReleaseCoverUri = it }
-                        .onFailure { artworkError = it.message ?: "Could not save the selected artwork." }
+                    decoded.onSuccess { pendingArtworkCrop = it }
+                        .onFailure { artworkError = it.message ?: "Could not open the selected artwork." }
                 }
             }
         }
@@ -806,16 +1089,31 @@ private fun CREATZMainContent() {
         if (uri != null && projectIndex in projects.indices && trackIndex in projects[projectIndex].songs.indices) {
             lyricsImportBusy = true
             lyricsImportError = null
-            backupExecutor.execute {
+            lyricsExecutor.execute {
                 val result = runCatching {
                     val displayName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         .orEmpty()
-                    val content = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: throw IllegalStateException("Could not read this lyrics file.")
-                    if (content.length > 1_048_576) throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                    val content = ctx.contentResolver.openInputStream(uri)?.use { source ->
+                        source.bufferedReader(Charsets.UTF_8).use { reader ->
+                            val text = StringBuilder()
+                            val buffer = CharArray(8 * 1024)
+                            var count = reader.read(buffer)
+                            while (count >= 0) {
+                                if (count > 0) {
+                                    if (text.length.toLong() + count > 1_048_576L) {
+                                        throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                                    }
+                                    text.append(buffer, 0, count)
+                                }
+                                count = reader.read(buffer)
+                            }
+                            text.toString()
+                        }
+                    } ?: throw IllegalStateException("Could not read this lyrics file.")
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
+                        extension == "qrc" -> "QRC"
                         extension == "lrc" || Regex("(?m)^\\s*\\[\\d{1,2}:\\d{2}").containsMatchIn(content) -> "LRC"
                         extension in listOf("ttml", "ttlm", "xml") || content.contains("<tt", ignoreCase = true) -> "TTML"
                         else -> "Plain Text"
@@ -873,28 +1171,52 @@ private fun CREATZMainContent() {
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            background = bg, surface = card, primary = accent,
-            onBackground = Color.White, onSurface = Color.White, secondary = muted
-        )
-    ) {
-        Scaffold(
+    Scaffold(
             containerColor = bg,
             bottomBar = {
-                Column {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                if (isDarkMode) listOf(
+                                    Color(0xFF191720),
+                                    Color(0xFF0D0C11)
+                                ) else listOf(
+                                    bg,
+                                    Color(0xFFF0F0F4)
+                                )
+                            )
+                        )
+                        .navigationBarsPadding()
+                ) {
                     val activeDemo = projects.asSequence().flatMap { project ->
                         project.songs.asSequence().flatMap { song ->
                             song.demos.asSequence().map { demo -> Triple(project, song, demo) }
                         }
-                    }.firstOrNull { it.third.uri == activeDemoUri }
+                    }.firstOrNull { it.third.uri == activeDemoUri } ?: activeDemoUri?.let { uri ->
+                        val mediaItem = player?.currentMediaItem?.takeIf {
+                            it.localConfiguration?.uri?.toString() == uri
+                        }
+                        val title = mediaItem?.mediaMetadata?.title?.toString()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: Uri.parse(uri).lastPathSegment?.takeIf { it.isNotBlank() }
+                            ?: "Audio file"
+                        val album = mediaItem?.mediaMetadata?.albumTitle?.toString()
+                            ?.takeIf { it.isNotBlank() } ?: "External audio"
+                        Triple(
+                            Project(name = album, genre = "", concept = ""),
+                            Song(name = title),
+                            DemoVersion(name = title, uri = uri)
+                        )
+                    }
                     if (activeDemo != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = Color(0xFF211E26),
-                            shape = RoundedCornerShape(20.dp),
-                            tonalElevation = 5.dp,
-                            shadowElevation = 5.dp
+                            color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF),
+                            shape = RoundedCornerShape(30.dp),
+                            border = BorderStroke(1.dp, glassBorder),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 12.dp
                         ) {
                             Column {
                                 Row(
@@ -904,7 +1226,7 @@ private fun CREATZMainContent() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
-                                        Modifier.size(48.dp).background(Color(0xFF3A2933), RoundedCornerShape(12.dp)),
+                                        Modifier.size(44.dp).background(Brush.linearGradient(listOf(accent, violet)), RoundedCornerShape(22.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (activeDemo.first.coverUri.isNotBlank()) CoverArt(activeDemo.first.coverUri, Modifier.fillMaxSize())
@@ -916,10 +1238,10 @@ private fun CREATZMainContent() {
                                             maxLines = 1,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color.White
+                                            color = warmWhite
                                         )
                                         Text(
-                                            "Unknown  ·  ${activeDemo.first.name}",
+                                            "${activeDemo.second.genre.ifBlank { activeDemo.first.genre.ifBlank { "DEMO VERSION" } }}  ·  ${activeDemo.first.name}",
                                             maxLines = 1,
                                             color = muted,
                                             style = MaterialTheme.typography.labelSmall,
@@ -930,7 +1252,7 @@ private fun CREATZMainContent() {
                                         Icon(
                                             if (playingUri == activeDemo.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                             contentDescription = if (playingUri == activeDemo.third.uri) "Pause" else "Play",
-                                            tint = Color.White,
+                                            tint = accent,
                                             modifier = Modifier.size(27.dp)
                                         )
                                     }
@@ -942,47 +1264,44 @@ private fun CREATZMainContent() {
                                     progress = { if (playerDuration > 0) (playerPosition.toFloat() / playerDuration).coerceIn(0f, 1f) else 0f },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
                                     color = accent,
-                                    trackColor = Color(0xFF39333D)
+                                    trackColor = if (isDarkMode) Color(0xFF45404D) else Color(0xFFE5E5EA)
                                 )
                             }
                         }
                     }
-                    NavigationBar(containerColor = card) {
-                    listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
-                        val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
-                        val icon = when (i) {
-                            0 -> Icons.Default.Home
-                            1 -> Icons.Default.Album
-                            2 -> Icons.Default.LibraryMusic
-                            else -> Icons.Default.Settings
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF), shape = RoundedCornerShape(34.dp),
+                        border = BorderStroke(1.dp, glassBorder), shadowElevation = 14.dp) {
+                        Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f))))
+                            .padding(horizontal = 7.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
+                                val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
+                                val icon = when (i) { 0 -> Icons.Default.Home; 1 -> Icons.Default.AutoAwesome; 2 -> Icons.Default.LibraryMusic; else -> Icons.Default.Tune }
+                                val selected = page == targetPage
+                                Column(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp))
+                                    .background(if (selected) Brush.linearGradient(listOf(Color(0x22E51D3E), Color(0x12E51D3E)))
+                                        else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                                    .clickable { page = targetPage; opened = -1; selectedTrack = -1 },
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Icon(icon, contentDescription = label, tint = if (selected) accent else muted, modifier = Modifier.size(21.dp))
+                                    Text(label, color = if (selected) warmWhite else muted, style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                }
+                            }
                         }
-                        NavigationBarItem(
-                            selected = page == targetPage,
-                            onClick = { page = targetPage; opened = -1; selectedTrack = -1 },
-                            icon = { Icon(icon, label) },
-                            label = { Text(label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = accent, selectedTextColor = accent,
-                                indicatorColor = Color(0xFF3A2933),
-                                unselectedIconColor = muted, unselectedTextColor = muted
-                            )
-                        )
-                    }
                     }
                 }
             },
-            floatingActionButton = {
-                if (page == 1) {
-                    FloatingActionButton(
-                        onClick = { projectKind = "Album"; showDialog = true },
-                        containerColor = accent
-                    ) { Icon(Icons.Default.Add, "Create release") }
-                }
-            }
         ) { pad ->
             Column(
                 Modifier.fillMaxSize().padding(pad)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+                    .background(
+                        if (isDarkMode) Brush.verticalGradient(
+                            listOf(Color(0xFF111015), Color(0xFF191720), Color(0xFF0D0C11))
+                        ) else Brush.verticalGradient(listOf(Color(0xFFFFFFFF), bg, Color(0xFFF0F0F4)))
+                    )
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
@@ -990,76 +1309,92 @@ private fun CREATZMainContent() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("CREATZ", color = accent, fontWeight = FontWeight.Bold)
-                        Text("MUSIC IDEA STUDIO", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text("Home", color = warmWhite, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.headlineSmall)
+                        Text("Your music space", color = muted, style = MaterialTheme.typography.labelMedium)
                     }
-                    Icon(Icons.Default.GraphicEq, "Music studio", tint = muted)
+                    Box(Modifier.size(40.dp).background(if (isDarkMode) Color(0xFF302B38) else Color(0xFFE8E8ED), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Text("XO", color = warmWhite, fontWeight = FontWeight.ExtraBold) }
                 }
                 when (page) {
                     0 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 22.dp)) {
-                            Text("YOUR STUDIO", color = accent, style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text("Make something\nthat feels like you.", style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp)
-                            Text("Every sound starts somewhere. Keep it here.", color = muted,
-                                style = MaterialTheme.typography.bodyMedium)
+                            Text("YOUR CREATIVE SPACE", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("Your Studio", style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
+                            Text("Shape your next sound.", color = muted, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF251D29),
-                            shape = RoundedCornerShape(26.dp)) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("START A NEW RELEASE", color = accent, style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                        Text("What are we making?", color = Color.White, style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-                                    }
-                                    Icon(Icons.Default.GraphicEq, null, tint = accent, modifier = Modifier.size(34.dp))
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = { projectKind = "Album"; showDialog = true }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Album, null); Spacer(Modifier.width(6.dp)); Text("Album")
-                                    }
-                                    OutlinedButton(onClick = { projectKind = "Single"; showDialog = true }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.MusicNote, null); Spacer(Modifier.width(6.dp)); Text("Single")
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("Album" to Icons.Default.Album, "EP" to Icons.Default.LibraryMusic, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
+                                Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; page = 1 },
+                                    color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
+                                    Column(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(glassFill).padding(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                        Icon(item.second, null, tint = when (index) { 0 -> Color(0xFFFF8FB5); 1 -> Color(0xFFB79CFF); else -> accent })
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(item.first, color = warmWhite, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
                         }
                         Spacer(Modifier.height(28.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Heading("Your projects")
-                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("See all", color = accent) }
-                        }
                         val totalTracks = projects.sumOf { it.songs.size }
                         val totalDemos = projects.sumOf { release -> release.songs.sumOf { it.demos.size } }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf("RELEASES" to projects.size.toString(), "TRACKS" to totalTracks.toString(),
                                 "DEMOS" to totalDemos.toString()).forEach { item ->
-                                Surface(Modifier.weight(1f), color = card, shape = RoundedCornerShape(17.dp)) {
-                                    Column(Modifier.padding(vertical = 14.dp, horizontal = 12.dp)) {
+                                Surface(Modifier.weight(1f), color = Color.Transparent, shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
+                                    Column(Modifier.clip(RoundedCornerShape(20.dp)).background(glassFill).padding(vertical = 12.dp, horizontal = 14.dp)) {
                                         Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        Text(item.second, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                                        Text(item.second, color = warmWhite, style = MaterialTheme.typography.headlineSmall,
                                             fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                                     }
                                 }
                             }
                         }
                         Spacer(Modifier.height(24.dp))
-                        Heading("Recently worked on")
+                        Heading("Recent Projects")
                         if (projects.isEmpty()) {
                             Surface(Modifier.fillMaxWidth(), color = card, shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.LibraryMusic, null, tint = accent, modifier = Modifier.size(30.dp))
-                                    Text("Your first idea belongs here", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                    Text("Create an Album or Single above. Your projects and demos will stay organized in Library.",
+                                    Text("Start your music collection", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                    Text("Create an album or single and your releases will appear here.",
                                         color = muted, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
-                        projects.take(3).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
+                        projects.firstOrNull()?.let { p ->
+                            val index = projects.indexOf(p)
+                            Surface(Modifier.fillMaxWidth().clickable { opened = index; selectedTrack = -1; page = 2 },
+                                color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
+                                Row(Modifier.clip(RoundedCornerShape(24.dp)).background(glassFill).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CoverArt(p.coverUri, Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
+                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                        Text(p.name, color = warmWhite, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        Text("${p.kind} · ${p.songs.size} tracks", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
+                                        Text(p.stage, color = softPink, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 7.dp))
+                                    }
+                                    Icon(Icons.Default.ChevronRight, null, tint = muted)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Heading("Your Releases")
+                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            projects.take(3).forEachIndexed { i, p ->
+                                Column(Modifier.width(108.dp).clickable { opened = i; selectedTrack = -1; page = 2 }) {
+                                    Box(Modifier.size(108.dp).clip(RoundedCornerShape(20.dp))) {
+                                        if (p.coverUri.isNotBlank()) CoverArt(p.coverUri, Modifier.fillMaxSize())
+                                        else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A2A6E), if (i % 2 == 0) accent else violet))))
+                                    }
+                                    Text(p.name, color = warmWhite, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
@@ -1067,57 +1402,133 @@ private fun CREATZMainContent() {
                         Spacer(Modifier.height(16.dp))
                     }
                     1 -> {
-                        Text("CREATE", color = accent, style = MaterialTheme.typography.labelMedium,
+                        Text("CREATE", color = softPink, style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("A new world\nbegins with one idea.", style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp, modifier = Modifier.padding(top = 8.dp))
-                        Text("Choose the format. Shape the sound. Build your release.", color = muted,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
-                        Surface(Modifier.fillMaxWidth(), color = Color(0xFF251D29), shape = RoundedCornerShape(24.dp)) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("CHOOSE YOUR FORMAT", color = accent, style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Surface(Modifier.weight(1f).clickable { projectKind = "Album"; showDialog = true },
-                                        color = card, shape = RoundedCornerShape(18.dp)) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(Icons.Default.Album, null, tint = accent, modifier = Modifier.size(30.dp))
-                                            Text("Album", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                                            Text("A collection of tracks, one bigger story.", color = muted, style = MaterialTheme.typography.bodySmall)
-                                            Text("CREATE ALBUM  →", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Create", color = warmWhite, style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, glassBorder),
+                            shadowElevation = 8.dp
+                        ) {
+                            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(glassFill).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("RELEASE TYPE", color = muted, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Album", "EP", "Single").forEach { type ->
+                                        FilterChip(
+                                            selected = projectKind == type,
+                                            onClick = { projectKind = type },
+                                            label = { Text(type) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0x553A294C),
+                                                selectedLabelColor = warmWhite,
+                                                labelColor = muted
+                                            )
+                                        )
+                                    }
+                                }
+                                Text("ARTWORK", color = muted, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    CoverArt(newProjectCoverUri, Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(if (newProjectCoverUri.isBlank()) "Add your cover" else "Artwork selected",
+                                            color = warmWhite, fontWeight = FontWeight.SemiBold)
+                                        Text("Square artwork for this release.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                        OutlinedButton(
+                                            onClick = {
+                                                artworkTarget = "create"
+                                                coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            },
+                                            enabled = !artworkBusy
+                                        ) {
+                                            Icon(Icons.Default.Image, null)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (artworkBusy) "Saving…" else "Choose artwork")
                                         }
                                     }
-                                    Surface(Modifier.weight(1f).clickable { projectKind = "Single"; showDialog = true },
-                                        color = card, shape = RoundedCornerShape(18.dp)) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(Icons.Default.MusicNote, null, tint = accent, modifier = Modifier.size(30.dp))
-                                            Text("Single", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                                            Text("One track. One focused moment.", color = muted, style = MaterialTheme.typography.bodySmall)
-                                            Text("CREATE SINGLE  →", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
+                                }
+                                artworkError?.let { Text(it, color = softPink, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedTextField(
+                            value = albumName, onValueChange = { albumName = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Project title") },
+                            placeholder = { Text("Name your release") }, singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = genre, onValueChange = { genre = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Genre") },
+                            placeholder = { Text("Alt Pop") }, singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = concept, onValueChange = { concept = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Concept") },
+                            placeholder = { Text("What world does this release create?") }, minLines = 3
+                        )
+                        if (projectKind == "Single") {
+                            OutlinedTextField(
+                                value = singleTrackName, onValueChange = { singleTrackName = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Track title") }, singleLine = true
+                            )
+                        }
+                        Text("RELEASE STAGE", color = muted, style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                            modifier = Modifier.padding(top = 4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            releaseStages.chunked(3).forEach { rowStages ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowStages.forEach { stage ->
+                                        FilterChip(
+                                            selected = newProjectStage == stage,
+                                            onClick = { newProjectStage = stage },
+                                            label = { Text(stage) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0x553A294C),
+                                                selectedLabelColor = warmWhite,
+                                                labelColor = muted
+                                            )
+                                        )
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(26.dp))
-                        Heading("THE CREATION FLOW")
-                        listOf(
-                            "01" to ("Build your release" to "Name your project, choose its genre and define the concept."),
-                            "02" to ("Shape each song" to "Set the track stage, BPM, key, lyrics and production notes."),
-                            "03" to ("Collect every version" to "Add demos, compare A/B and keep the creative process together.")
-                        ).forEach { step ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp),
-                                verticalAlignment = Alignment.Top) {
-                                Text(step.first, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text(step.second.first, fontWeight = FontWeight.Bold)
-                                    Text(step.second.second, color = muted, style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 4.dp))
+                        Button(
+                            onClick = {
+                                if (albumName.isNotBlank()) {
+                                    val title = albumName.trim()
+                                    val created = if (projectKind == "Single") {
+                                        Project(title, genre.trim(), concept.trim(),
+                                            songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
+                                            coverUri = newProjectCoverUri, kind = "Single", stage = newProjectStage)
+                                    } else {
+                                        Project(title, genre.trim(), concept.trim(),
+                                            coverUri = newProjectCoverUri, kind = projectKind, stage = newProjectStage)
+                                    }
+                                    projects = projects + created
+                                    save()
+                                    albumName = ""
+                                    singleTrackName = ""
+                                    concept = ""
+                                    newProjectCoverUri = ""
+                                    newProjectStage = "Concept"
+                                    page = 2
+                                    opened = projects.lastIndex
+                                    selectedTrack = -1
                                 }
-                            }
-                        }
-                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
-                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
+                            },
+                            enabled = albumName.isNotBlank() && !artworkBusy,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = bg)
+                        ) {
+                            Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(when (projectKind) { "Single" -> "Create single"; "EP" -> "Create EP"; else -> "Create album" },
+                                fontWeight = FontWeight.Bold)
                         }
                     }
                     2 -> {
@@ -1126,7 +1537,7 @@ private fun CREATZMainContent() {
                             Text("All your projects, from first idea to final version.", color = muted,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
                             Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("All", "Albums", "Singles").forEach { filter ->
+                                listOf("All", "Albums", "EPs", "Singles").forEach { filter ->
                                     FilterChip(selected = projectFilter == filter, onClick = { projectFilter = filter }, label = { Text(filter) })
                                 }
                             }
@@ -1141,6 +1552,7 @@ private fun CREATZMainContent() {
                             val query = searchQuery.trim()
                             val filteredProjects = projects.withIndex().filter { (_, project) ->
                                 (projectFilter == "All" || (projectFilter == "Albums" && project.kind == "Album") ||
+                                    (projectFilter == "EPs" && project.kind == "EP") ||
                                     (projectFilter == "Singles" && project.kind == "Single")) &&
                                     (query.isBlank() ||
                                         listOf(project.name, project.genre, project.concept).any { it.contains(query, ignoreCase = true) } ||
@@ -1149,7 +1561,7 @@ private fun CREATZMainContent() {
                                                 .any { it.contains(query, ignoreCase = true) }
                                         })
                             }
-                            if (projects.isEmpty()) Placeholder("Your Library is empty", "Create an Album or Single in CREATZ. Every project will appear here automatically.")
+                            if (projects.isEmpty()) Placeholder("Your Library is empty", "Create an Album, EP or Single in CREATZ. Every project will appear here automatically.")
                             else if (filteredProjects.isEmpty()) Placeholder("No matching projects", "Try another title, track name or concept.")
                             filteredProjects.forEach { (i, project) ->
                                 ProjectRow(project, i) { opened = i; selectedTrack = -1; searchQuery = "" }
@@ -1211,7 +1623,8 @@ private fun CREATZMainContent() {
                                 if (song.demos.isEmpty()) Placeholder("No demos yet", "Add an audio file to start building versions of this song.")
                                 song.demos.forEachIndexed { versionIndex, demo ->
                                     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                        .background(card, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                        .background(glassFill, RoundedCornerShape(16.dp))
+                                        .border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(14.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
                                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -1219,7 +1632,9 @@ private fun CREATZMainContent() {
                                                 Text("Version ${versionIndex + 1}" + if (demo.note.isNotBlank()) " · ${demo.note}" else "",
                                                     color = muted, style = MaterialTheme.typography.bodySmall)
                                             }
-                                            IconButton(onClick = { playDemo(demo.uri) }) {
+                                            IconButton(onClick = {
+                                                                                                playDemo(demo.uri)
+                                            }) {
                                                 Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                     if (playingUri == demo.uri) "Pause demo" else "Play demo", tint = accent)
                                             }
@@ -1251,7 +1666,7 @@ private fun CREATZMainContent() {
                                         when (analysisStates[demo.uri]) {
                                             "Analyzing…" -> Text("Analyzing key & BPM…", color = muted, style = MaterialTheme.typography.labelSmall)
                                             "Ready" -> analysisResults[demo.uri]?.let { result ->
-                                                Text("${result.keyLabel}  •  ${result.bpm} BPM" +
+                                                Text("${result.keyLabel}  •  ${result.bpm} BPM" + (result.camelot.takeIf { it.isNotBlank() }?.let { "  •  $it" } ?: "") +
                                                     if (showConfidence) "  •  Key ${result.keyConfidence}% / BPM ${result.bpmConfidence}%" else "",
                                                     color = accent, style = MaterialTheme.typography.labelMedium)
                                             }
@@ -1304,7 +1719,7 @@ private fun CREATZMainContent() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Surface(color = Color(0xFF2A202A), shape = RoundedCornerShape(50)) {
+                                        Surface(color = if (isDarkMode) Color(0xFF2A202A) else accent.copy(alpha = 0.09f), shape = RoundedCornerShape(50)) {
                                             Text("Stage · ${project.stage}", color = accent,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
@@ -1318,11 +1733,13 @@ private fun CREATZMainContent() {
                                     }
                                 }
                                 Spacer(Modifier.height(24.dp))
-                                Heading(if (project.kind == "Single") "Single Track" else "Track List")
+                                Heading(when (project.kind) { "Single" -> "Single Track"; "EP" -> "EP Track List"; else -> "Track List" })
                                 if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
                                 project.songs.forEachIndexed { index, track ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(bottom = 9.dp).background(card, RoundedCornerShape(16.dp))
+                                        Modifier.fillMaxWidth().padding(bottom = 9.dp)
+                                            .background(glassFill, RoundedCornerShape(16.dp))
+                                            .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
                                             .clickable { selectedTrack = index }.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -1342,10 +1759,10 @@ private fun CREATZMainContent() {
                                         IconButton(
                                             onClick = {
                                                 movingTrackIndex = index
-                                                moveTargetProjectIndex = projects.indices.firstOrNull { it != opened && projects[it].kind == "Album" } ?: -1
+                                                moveTargetProjectIndex = projects.indices.firstOrNull { it != opened && projects[it].kind != "Single" } ?: -1
                                                 showMoveTrackDialog = true
                                             }
-                                        ) { Icon(Icons.Default.DriveFileMove, "Move track to another album", tint = accent) }
+                                        ) { Icon(Icons.Default.DriveFileMove, "Move track to another release", tint = accent) }
                                         Icon(Icons.Default.ChevronRight, null, tint = muted)
                                     }
                                 }
@@ -1369,21 +1786,26 @@ private fun CREATZMainContent() {
                         Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("Make CREATZ work the way you create.", color = muted,
                             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+                        Heading("Appearance")
+                        SettingPreference("Dark mode", "Use the darker CREATZ color scheme.", isDarkMode, dark = isDarkMode) {
+                            onDarkModeChange(it)
+                        }
+                        Spacer(Modifier.height(12.dp))
                         Heading("Audio analysis")
                         SettingPreference("Auto Detect Key & BPM",
-                            "Analyze each audio file as soon as it is added.", autoAnalyze) {
+                            "Analyze each audio file as soon as it is added.", autoAnalyze, dark = isDarkMode) {
                             autoAnalyze = it
                             prefs.edit().putBoolean("setting_auto_analyze", it).apply()
                         }
                         SettingPreference("Show analysis confidence",
-                            "Display estimated confidence with Key and BPM.", showConfidence) {
+                            "Display estimated confidence with Key and BPM.", showConfidence, dark = isDarkMode) {
                             showConfidence = it
                             prefs.edit().putBoolean("setting_show_confidence", it).apply()
                         }
                         Spacer(Modifier.height(12.dp))
                         Heading("Playback")
                         SettingPreference("Open full player when playing a demo",
-                            "Open Now Playing when you tap a demo's play button.", autoOpenPlayer) {
+                            "Open Now Playing when you tap a demo's play button.", autoOpenPlayer, dark = isDarkMode) {
                             autoOpenPlayer = it
                             prefs.edit().putBoolean("setting_auto_open_player", it).apply()
                         }
@@ -1453,7 +1875,7 @@ private fun CREATZMainContent() {
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Track organization", fontWeight = FontWeight.SemiBold)
-                            Text("Move tracks up or down to change their order, or move a track to another album.", color = muted)
+                            Text("Move tracks up or down to change their order, or move a track to another release.", color = muted)
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("More reliable artwork handling", fontWeight = FontWeight.SemiBold)
@@ -1477,26 +1899,17 @@ private fun CREATZMainContent() {
                         Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
-                        OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
-                        OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
-                        Text("RELEASE STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            releaseStages.forEach { stage ->
-                                FilterChip(
-                                    selected = editReleaseStage == stage,
-                                    onClick = { editReleaseStage = stage },
-                                    label = { Text(stage) }
-                                )
-                            }
-                        }
+                        // Keep artwork controls at the top of Edit Release for quick access.
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CoverArt(editReleaseCoverUri, Modifier.size(84.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("ALBUM ARTWORK", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 Text(if (editReleaseCoverUri.isBlank()) "No artwork selected" else "Artwork selected", color = muted, style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(
-                                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    onClick = {
+                                        artworkTarget = "edit"
+                                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    },
                                     enabled = !artworkBusy,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -1519,6 +1932,19 @@ private fun CREATZMainContent() {
                             }
                         }
                         Text("Choose an image from your device's photo library.", color = muted, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(editReleaseName, { editReleaseName = it }, label = { Text("${release.kind} title") }, singleLine = true)
+                        OutlinedTextField(editReleaseGenre, { editReleaseGenre = it }, label = { Text("Genre") }, singleLine = true)
+                        OutlinedTextField(editReleaseDescription, { editReleaseDescription = it }, label = { Text("Description") }, minLines = 3)
+                        Text("RELEASE STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            releaseStages.forEach { stage ->
+                                FilterChip(
+                                    selected = editReleaseStage == stage,
+                                    onClick = { editReleaseStage = stage },
+                                    label = { Text(stage) }
+                                )
+                            }
+                        }
                     }
                 },
                 confirmButton = {
@@ -1542,10 +1968,10 @@ private fun CREATZMainContent() {
             )
         }
         if (showMoveTrackDialog && opened in projects.indices && movingTrackIndex in projects[opened].songs.indices) {
-            val destinationAlbums = projects.indices.filter { it != opened && projects[it].kind == "Album" }
+            val destinationAlbums = projects.indices.filter { it != opened && projects[it].kind != "Single" }
             AlertDialog(
                 onDismissRequest = { showMoveTrackDialog = false; movingTrackIndex = -1 },
-                title = { Text("Move track to album") },
+                title = { Text("Move track to release") },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
@@ -1553,7 +1979,7 @@ private fun CREATZMainContent() {
                     ) {
                         Text("Move “${projects[opened].songs[movingTrackIndex].name}” to:", color = muted)
                         if (destinationAlbums.isEmpty()) {
-                            Text("Create another album in Demo Library first.", color = muted)
+                            Text("Create another Album or EP in your Library first.", color = muted)
                         } else {
                             destinationAlbums.forEach { targetIndex ->
                                 Row(
@@ -1614,21 +2040,69 @@ private fun CREATZMainContent() {
                 }
             }
             val currentIndex = allDemos.indexOfFirst { it.third.uri == selectedPlayerUri }
-            val current = allDemos.getOrNull(currentIndex)
+            val current = allDemos.getOrNull(currentIndex) ?: selectedPlayerUri?.let { uri ->
+                // Audio opened from Android's Sharesheet is not part of the CREATZ project
+                // library. Build a lightweight display model from the active MediaItem so
+                // Now Playing still renders its artwork fallback, title and transport controls.
+                val mediaItem = player?.currentMediaItem?.takeIf {
+                    it.localConfiguration?.uri?.toString() == uri
+                }
+                val title = mediaItem?.mediaMetadata?.title?.toString()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: Uri.parse(uri).lastPathSegment?.takeIf { it.isNotBlank() }
+                    ?: "Audio file"
+                val album = mediaItem?.mediaMetadata?.albumTitle?.toString()
+                    ?.takeIf { it.isNotBlank() } ?: "External audio"
+                Triple(
+                    Project(name = album, genre = "", concept = ""),
+                    Song(name = title),
+                    DemoVersion(name = title, uri = uri)
+                )
+            }
             Dialog(
                 onDismissRequest = { selectedPlayerUri = null },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
+                val playerDialogView = LocalView.current
+                SideEffect {
+                    val window = (playerDialogView.parent as? DialogWindowProvider)?.window
+                    window?.let {
+                        WindowCompat.setDecorFitsSystemWindows(it, false)
+                        it.setLayout(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        @Suppress("DEPRECATION")
+                        it.decorView.systemUiVisibility = (
+                            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            )
+                        WindowInsetsControllerCompat(it, it.decorView).apply {
+                            hide(WindowInsetsCompat.Type.systemBars())
+                            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        }
+                    }
+                }
                 Surface(
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp),
-                    shape = RoundedCornerShape(30.dp),
-                    color = Color(0xFF151319)
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(0.dp),
+                    color = Color(0xFF111019)
                 ) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 25.dp, vertical = 17.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
+                        current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
+                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(if (isLowRamDevice) 18.dp else 32.dp))
+                        }
+                        Column(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color(0xD9302638), Color(0xD917141E), Color(0xE0100F18)))
+                            ).verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { selectedPlayerUri = null }) {
                                 Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = Color.White)
@@ -1636,64 +2110,147 @@ private fun CREATZMainContent() {
                             Spacer(Modifier.weight(1f))
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("NOW PLAYING", color = accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text("CREATZ PLAYER", color = muted, style = MaterialTheme.typography.labelSmall)
+                                Text("CREATZ PLAYER", color = Color(0xFFBEB8C5), style = MaterialTheme.typography.labelSmall)
                             }
                             Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { selectedPlayerUri = null }) {
-                                Icon(Icons.Default.ExpandMore, "Minimize player", tint = muted)
-                            }
+                            Spacer(Modifier.size(48.dp))
                         }
                         Spacer(Modifier.height(18.dp))
                         if (current != null) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                shape = RoundedCornerShape(26.dp),
-                                color = Color(0xFF28222D),
-                                shadowElevation = 14.dp
+                                shape = RoundedCornerShape(30.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(0.dp, Color.Transparent),
+                                shadowElevation = 0.dp
                             ) {
                                 Box(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    Canvas(Modifier.matchParentSize().blur(if (isLowRamDevice) 0.dp else 0.75.dp)) {
+                                        // Read the frame tick in the draw scope so Compose invalidates this Canvas
+                                        // as the smoothed FFT bands change; the backing FloatArray is not snapshot state.
+                                        val active = visualizerFrame >= 0 && playingUri != null && playingUri == selectedPlayerUri
+                                        var totalEnergy = 0f
+                                        var peakEnergy = 0f
+                                        if (active) {
+                                            for (band in visualizerBars.indices) {
+                                                val value = visualizerBars[band].coerceIn(0f, 1f)
+                                                totalEnergy += value
+                                                if (value > peakEnergy) peakEnergy = value
+                                            }
+                                        }
+                                        val averageEnergy = if (active) totalEnergy / visualizerBars.size else 0f
+                                        val energy = (averageEnergy * 1.8f + peakEnergy * 0.42f)
+                                            .coerceIn(0f, 1f)
+                                        val inset = 19.dp.toPx()
+                                        val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                                        val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
+                                        val haloBrush = Brush.sweepGradient(listOf(
+                                            accent.copy(alpha = 0.12f + energy * 0.32f),
+                                            violet.copy(alpha = 0.11f + energy * 0.30f),
+                                            Color(0xFFFF8AB5).copy(alpha = 0.14f + energy * 0.34f),
+                                            Color(0xFF9C8BFF).copy(alpha = 0.11f + energy * 0.30f),
+                                            accent.copy(alpha = 0.12f + energy * 0.32f)
+                                        ))
+                                        drawRoundRect(
+                                            brush = haloBrush,
+                                            topLeft = Offset(inset, inset),
+                                            size = haloSize,
+                                            cornerRadius = radius,
+                                            style = Stroke(width = 2.dp.toPx())
+                                        )
+
+                                        // Thirty-two frequency bars form a four-sided frame around the artwork.
+                                        // Individual bands remain visible instead of collapsing into one average glow.
+                                        val barWidth = 3.5.dp.toPx()
+                                        val baseLength = 2.dp.toPx()
+                                        val maxExtension = 17.dp.toPx()
+                                        val cornerSafe = 25.dp.toPx()
+                                        val horizontalSpan = (size.width - cornerSafe * 2f).coerceAtLeast(1f)
+                                        val verticalSpan = (size.height - cornerSafe * 2f).coerceAtLeast(1f)
+                                        for (index in 0 until 8) {
+                                            val bandIndex = index * 4
+                                            val topValue = if (active) visualizerBars[bandIndex].coerceIn(0f, 1f) else 0f
+                                            val rightValue = if (active) visualizerBars[bandIndex + 1].coerceIn(0f, 1f) else 0f
+                                            val bottomValue = if (active) visualizerBars[bandIndex + 2].coerceIn(0f, 1f) else 0f
+                                            val leftValue = if (active) visualizerBars[bandIndex + 3].coerceIn(0f, 1f) else 0f
+                                            val fraction = (index + 0.5f) / 8f
+                                            val x = cornerSafe + horizontalSpan * fraction
+                                            val y = cornerSafe + verticalSpan * fraction
+                                            val topLength = baseLength + maxExtension * topValue
+                                            val rightLength = baseLength + maxExtension * rightValue
+                                            val bottomLength = baseLength + maxExtension * bottomValue
+                                            val leftLength = baseLength + maxExtension * leftValue
+                                            val color = if (index % 2 == 0) accent else Color(0xFFB69CFF)
+
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + topValue * 0.58f),
+                                                topLeft = Offset(x - barWidth / 2f, inset - topLength),
+                                                size = Size(barWidth, topLength + 2.dp.toPx()),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + rightValue * 0.58f),
+                                                topLeft = Offset(size.width - inset - 2.dp.toPx(), y - barWidth / 2f),
+                                                size = Size(rightLength + 2.dp.toPx(), barWidth),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + bottomValue * 0.58f),
+                                                topLeft = Offset(x - barWidth / 2f, size.height - inset - 2.dp.toPx()),
+                                                size = Size(barWidth, bottomLength + 2.dp.toPx()),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + leftValue * 0.58f),
+                                                topLeft = Offset(inset - leftLength, y - barWidth / 2f),
+                                                size = Size(leftLength + 2.dp.toPx(), barWidth),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                        }
+                                    }
                                     if (current.first.coverUri.isNotBlank()) {
-                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize())
+                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(12.dp), RoundedCornerShape(26.dp))
                                     } else {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
                                             Text("CREATZ", color = Color(0xFFE3B6C9), fontWeight = FontWeight.Bold,
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                }
+                            }
                             }
                             Spacer(Modifier.height(27.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        current.third.name,
+                                        current.second.name,
                                         style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,
                                         maxLines = 2
                                     )
                                     Text(
-                                        "Unknown",
+                                        current.second.genre.ifBlank {
+                                            if (currentIndex >= 0) "DEMO VERSION" else "AUDIO FILE"
+                                        },
                                         color = Color(0xFFE0B5C7),
                                         style = MaterialTheme.typography.titleMedium,
                                         modifier = Modifier.padding(top = 5.dp),
                                         maxLines = 1
                                     )
                                     Text(
-                                        current.first.name,
-                                        color = muted,
+                                        if (currentIndex >= 0) "${current.first.name} • ${current.third.name}" else current.first.name,
+                                        color = Color(0xFFCBC5D0),
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.padding(top = 2.dp),
                                         maxLines = 1
                                     )
                                 }
-                                Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(27.dp))
+                                Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(25.dp))
                             }
-                            Spacer(Modifier.height(24.dp))
                             Slider(
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
                                 onValueChange = { value ->
@@ -1708,68 +2265,128 @@ private fun CREATZMainContent() {
                                 )
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatPlayerTime(playerPosition), color = muted, style = MaterialTheme.typography.labelSmall)
+                                Text(formatPlayerTime(playerPosition), color = Color(0xFFBEB8C5), style = MaterialTheme.typography.labelSmall)
                                 Text(
                                     "-${formatPlayerTime((playerDuration - playerPosition).coerceAtLeast(0))}",
-                                    color = muted,
+                                    color = Color(0xFFBEB8C5),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
                             Spacer(Modifier.height(16.dp))
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(
                                     onClick = {
-                                        allDemos.getOrNull(currentIndex - 1)?.let {
-                                            selectedPlayerUri = it.third.uri
-                                            playDemo(it.third.uri)
-                                        }
+                                        shuffleEnabled = !shuffleEnabled
+                                        prefs.edit().putBoolean("setting_shuffle", shuffleEnabled).apply()
+                                        player?.shuffleModeEnabled = shuffleEnabled
                                     },
-                                    enabled = currentIndex > 0,
-                                    modifier = Modifier.size(54.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(35.dp),
-                                        tint = if (currentIndex > 0) Color.White else muted)
+                                    Icon(Icons.Default.Shuffle,
+                                        contentDescription = if (shuffleEnabled) "Turn shuffle off" else "Turn shuffle on",
+                                        modifier = Modifier.size(27.dp),
+                                        tint = if (shuffleEnabled) accent else Color(0xFFBEB8C5))
                                 }
-                                FilledIconButton(
-                                    onClick = { playDemo(current.third.uri) },
-                                    modifier = Modifier.size(76.dp),
-                                    shape = RoundedCornerShape(26.dp),
-                                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.10f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                                 ) {
-                                    Icon(
-                                        if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        "Play or pause",
-                                        modifier = Modifier.size(42.dp),
-                                        tint = Color.White
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        val canGoPrevious = if (currentIndex >= 0 && !shuffleEnabled) currentIndex > 0
+                                            else player?.let { it.currentMediaItemIndex > 0 } == true
+                                        IconButton(
+                                            onClick = {
+                                                if (currentIndex >= 0 && !shuffleEnabled) {
+                                                    allDemos.getOrNull(currentIndex - 1)?.let {
+                                                        selectedPlayerUri = it.third.uri
+                                                        playDemo(it.third.uri)
+                                                    }
+                                                } else player?.seekToPreviousMediaItem()
+                                            },
+                                            enabled = canGoPrevious,
+                                            modifier = Modifier.size(50.dp)
+                                        ) {
+                                            Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(33.dp),
+                                                tint = if (canGoPrevious) Color.White else Color(0xFF77717E))
+                                        }
+                                        FilledIconButton(
+                                            onClick = { playDemo(current.third.uri) },
+                                            modifier = Modifier.size(76.dp),
+                                            shape = RoundedCornerShape(50),
+                                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent)
+                                        ) {
+                                            Icon(if (playingUri == current.third.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                "Play or pause", modifier = Modifier.size(42.dp), tint = Color.White)
+                                        }
+                                        val canGoNext = if (currentIndex >= 0 && !shuffleEnabled) currentIndex < allDemos.lastIndex
+                                            else player?.let { it.currentMediaItemIndex < it.mediaItemCount - 1 } == true
+                                        IconButton(
+                                            onClick = {
+                                                if (currentIndex >= 0 && !shuffleEnabled) {
+                                                    allDemos.getOrNull(currentIndex + 1)?.let {
+                                                        selectedPlayerUri = it.third.uri
+                                                        playDemo(it.third.uri)
+                                                    }
+                                                } else player?.seekToNextMediaItem()
+                                            },
+                                            enabled = canGoNext,
+                                            modifier = Modifier.size(50.dp)
+                                        ) {
+                                            Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(33.dp),
+                                                tint = if (canGoNext) Color.White else Color(0xFF77717E))
+                                        }
+                                    }
                                 }
                                 IconButton(
                                     onClick = {
-                                        allDemos.getOrNull(currentIndex + 1)?.let {
-                                            selectedPlayerUri = it.third.uri
-                                            playDemo(it.third.uri)
-                                        }
+                                        repeatOne = !repeatOne
+                                        prefs.edit().putBoolean("setting_repeat_one", repeatOne).apply()
+                                        player?.repeatMode = if (repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                                     },
-                                    enabled = currentIndex >= 0 && currentIndex < allDemos.lastIndex,
-                                    modifier = Modifier.size(54.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(35.dp),
-                                        tint = if (currentIndex >= 0 && currentIndex < allDemos.lastIndex) Color.White else muted)
+                                    Icon(Icons.Default.Repeat,
+                                        contentDescription = if (repeatOne) "Repeat one enabled" else "Repeat off",
+                                        modifier = Modifier.size(27.dp),
+                                        tint = if (repeatOne) accent else Color(0xFFBEB8C5))
                                 }
                             }
-                            Spacer(Modifier.height(27.dp))
+                            Spacer(Modifier.height(18.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { showLyricsScreen = true }) {
+                                    Icon(Icons.Default.FormatQuote, null, tint = Color.White)
+                                    Spacer(Modifier.width(7.dp))
+                                    Text("LYRICS", color = Color.White)
+                                }
+                                TextButton(onClick = { showQueueScreen = true }) {
+                                    Icon(Icons.Default.QueueMusic, null, tint = Color.White)
+                                    Spacer(Modifier.width(7.dp))
+                                    Text("QUEUE", color = Color.White)
+                                }
+                            }
+                            Spacer(Modifier.height(9.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val result = analysisResults[current.third.uri]
                                 PlayerInfoTile(
                                     Modifier.weight(1f),
                                     "KEY",
-                                    result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—"
+                                    result?.keyLabel ?: if (analysisStates[current.third.uri] == "Analyzing…") "Scanning…" else "—",
+                                    dark = true
                                 )
-                                PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—")
+                                PlayerInfoTile(Modifier.weight(1f), "BPM", result?.bpm?.toString() ?: "—", dark = true)
                             }
                             val lyricLines = remember(current.second.lyrics, current.second.lyricsFormat) {
                                 LyricsParser.parse(current.second.lyrics, current.second.lyricsFormat)
@@ -1805,7 +2422,20 @@ private fun CREATZMainContent() {
                                 }
                             } else {
                                 Spacer(Modifier.height(18.dp))
-                                Placeholder("No lyrics yet", "Add lyrics from Track details to see them here while listening.")
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0x66302B3A),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                                ) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("NO LYRICS YET", color = Color(0xFFB9B4C2),
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text("Add lyrics from Track details to see them here while listening.",
+                                            color = Color(0xFFB9B4C2), style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
                             }
                             if (current.third.note.isNotBlank()) {
                                 Spacer(Modifier.height(16.dp))
@@ -1822,17 +2452,188 @@ private fun CREATZMainContent() {
                                     }
                                 }
                             }
-                        } else {
+                        }
+                        if (current == null) {
                             Text("This demo is no longer available.", color = muted)
                         }
                         Spacer(Modifier.height(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (showLyricsScreen && selectedPlayerUri != null) {
+            val lyricEntry = projects.asSequence().flatMap { project ->
+                project.songs.asSequence().flatMap { song ->
+                    song.demos.asSequence().map { demo -> Triple(project, song, demo) }
+                }
+            }.firstOrNull { it.third.uri == selectedPlayerUri }
+            if (lyricEntry != null) {
+                val lines = remember(lyricEntry.second.lyrics, lyricEntry.second.lyricsFormat) {
+                    LyricsParser.parse(lyricEntry.second.lyrics, lyricEntry.second.lyricsFormat)
+                }
+                val activeIndex = lines.indexOfLast { it.startMs != null && it.startMs <= playerPosition.toLong() }
+                Dialog(
+                    onDismissRequest = { showLyricsScreen = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+                ) {
+                    val lyricsDialogView = LocalView.current
+                    SideEffect {
+                        val window = (lyricsDialogView.parent as? DialogWindowProvider)?.window
+                        window?.let {
+                            WindowCompat.setDecorFitsSystemWindows(it, false)
+                            it.setLayout(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            WindowInsetsControllerCompat(it, it.decorView).apply {
+                                hide(WindowInsetsCompat.Type.systemBars())
+                                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            }
+                        }
+                    }
+                    val lyricsListState = rememberLazyListState()
+                    LaunchedEffect(showLyricsScreen, playingUri, selectedPlayerUri) {
+                        while (showLyricsScreen) {
+                            val controller = player
+                            if (controller != null && controller.currentMediaItem != null) {
+                                playerPosition = controller.currentPosition.coerceAtLeast(0L)
+                                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                playerDuration = controller.duration.coerceAtLeast(0L)
+                                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                            }
+                            delay(100)
+                        }
+                    }
+                    LaunchedEffect(activeIndex) {
+                        if (activeIndex >= 0) lyricsListState.animateScrollToItem(activeIndex)
+                    }
+                    Box(Modifier.fillMaxSize().background(Color(0xFF100E15))) {
+                        lyricEntry.first.coverUri.takeIf { it.isNotBlank() }?.let { uri ->
+                            CoverArt(uri, Modifier.fillMaxSize().blur(if (isLowRamDevice) 22.dp else 38.dp))
+                        }
+                        Box(Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(listOf(Color(0xB90D0B12), Color(0xD916111D), Color(0xF5100E15)))
+                        ))
+                        Column(
+                            Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { showLyricsScreen = false }) {
+                                    Icon(Icons.Default.KeyboardArrowDown, "Back to player", tint = Color.White)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("LYRICS", color = Color.White, fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium)
+                                    Text(lyricEntry.second.name, color = Color(0xFFCEC6D2),
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Spacer(Modifier.size(48.dp))
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            if (lines.isEmpty()) {
+                                Text(
+                                    lyricEntry.second.lyrics.ifBlank { "No lyrics yet. Add lyrics from Track details." },
+                                    color = Color(0xFFE3DDE7), style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                                )
+                            } else {
+                                LazyColumn(
+                                    state = lyricsListState,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentPadding = PaddingValues(bottom = 28.dp),
+                                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                                ) {
+                                    items(lines.size) { index ->
+                                        val line = lines[index]
+                                        val active = index == activeIndex
+                                        Text(
+                                            line.text.ifBlank { "♪" },
+                                            color = if (active) Color.White else Color(0xFFB8AFBF).copy(alpha = 0.62f),
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            style = if (active) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                                            modifier = Modifier.fillMaxWidth().clickable(enabled = line.startMs != null) {
+                                                val timestamp = line.startMs ?: return@clickable
+                                                playerPosition = timestamp.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                player?.seekTo(timestamp)
+                                                if (player?.isPlaying != true) player?.play()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showQueueScreen && selectedPlayerUri != null) {
+            val queueEntries = projects.flatMap { project ->
+                project.songs.flatMap { song ->
+                    song.demos.map { demo -> Triple(project, song, demo) }
+                }
+            }
+            Dialog(
+                onDismissRequest = { showQueueScreen = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f).padding(horizontal = 18.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xFF17141D),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Column(Modifier.fillMaxSize().padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("PLAY QUEUE", color = Color.White, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { showQueueScreen = false }) {
+                                Icon(Icons.Default.Close, "Close queue", tint = Color.White)
+                            }
+                        }
+                        Text("${queueEntries.size} tracks in your library queue", color = Color(0xFFBEB8C5),
+                            style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(12.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(queueEntries) { entry ->
+                                val isCurrent = entry.third.uri == selectedPlayerUri
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(if (isCurrent) Color(0x553E3046) else Color.Transparent,
+                                            RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            selectedPlayerUri = entry.third.uri
+                                            playDemo(entry.third.uri)
+                                            showQueueScreen = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(if (isCurrent) Icons.Default.Equalizer else Icons.Default.MusicNote,
+                                        null, tint = if (isCurrent) accent else Color(0xFFBEB8C5))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.second.name, color = Color.White, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1)
+                                        Text("${entry.first.name} • ${entry.third.name}", color = Color(0xFFBEB8C5),
+                                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
+                                    if (isCurrent) Text("PLAYING", color = accent,
+                                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
         if (showTrackEditor) {
             AlertDialog(
-                onDismissRequest = { showTrackEditor = false },
+                onDismissRequest = { if (!lyricsImportBusy) showTrackEditor = false },
                 title = { Text("Track details") },
                 text = {
                     Column(
@@ -1857,17 +2658,17 @@ private fun CREATZMainContent() {
                         Text("LYRICS  •  ${trackLyricsFormat.uppercase()}", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (trackLyricsFileName.isNotBlank()) Text(trackLyricsFileName, color = muted, style = MaterialTheme.typography.labelSmall)
                         OutlinedButton(onClick = { lyricsPicker.launch(arrayOf("*/*")) }, enabled = !lyricsImportBusy, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(8.dp)); Text(if (lyricsImportBusy) "Importing lyrics…" else "Import LRC / TTML / Text file")
+                            Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(8.dp)); Text(if (lyricsImportBusy) "Importing lyrics…" else "Import LRC / QRC / TTML / Text file")
                         }
                         if (lyricsImportBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         lyricsImportError?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall) }
-                        OutlinedTextField(trackLyrics, { trackLyrics = it; trackLyricsFormat = "Plain Text"; trackLyricsFileName = "" }, label = { Text("Lyrics text") }, minLines = 5)
+                        OutlinedTextField(trackLyrics, { trackLyrics = it; trackLyricsFormat = "Plain Text"; trackLyricsFileName = "" }, label = { Text("Lyrics text") }, minLines = 5, enabled = !lyricsImportBusy)
                         Text("Imported timestamped files keep their timing until you edit the text manually.", color = muted, style = MaterialTheme.typography.labelSmall)
                         OutlinedTextField(trackProductionNotes, { trackProductionNotes = it }, label = { Text("Production notes") }, minLines = 3)
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !lyricsImportBusy, onClick = {
                         if (opened in projects.indices && editingTrack in projects[opened].songs.indices) {
                             val project = projects[opened]
                             val updatedSong = project.songs[editingTrack].copy(
@@ -1884,7 +2685,7 @@ private fun CREATZMainContent() {
                         showTrackEditor = false
                     }) { Text("Save details") }
                 },
-                dismissButton = { TextButton(onClick = { showTrackEditor = false }) { Text("Cancel") } }
+                dismissButton = { TextButton(enabled = !lyricsImportBusy, onClick = { showTrackEditor = false }) { Text("Cancel") } }
             )
         }
         if (analyzingUri != null) {
@@ -1900,7 +2701,7 @@ private fun CREATZMainContent() {
                         analysisError?.let { Text(it, color = accent) }
                         analysisResult?.let { result ->
                             Text(result.keyLabel, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                            Text("${result.bpm} BPM", style = MaterialTheme.typography.titleLarge, color = accent)
+                            Text("${result.bpm} BPM${result.camelot.takeIf { it.isNotBlank() }?.let { "  •  $it" } ?: ""}", style = MaterialTheme.typography.titleLarge, color = accent)
                             Text("Key estimate confidence: ${result.keyConfidence}%  •  Tempo estimate confidence: ${result.bpmConfidence}%", color = muted, style = MaterialTheme.typography.bodySmall)
                             Text("Estimates can vary with short intros, changing tempo, heavy percussion or ambiguous harmony.", color = muted, style = MaterialTheme.typography.bodySmall)
                         }
@@ -1947,21 +2748,26 @@ private fun CREATZMainContent() {
                             if (source != null) {
                                 metadataBusy = true
                                 backupExecutor.execute {
-                                    val output = File.createTempFile("creatz_edited_", ".mp3", ctx.cacheDir)
+                                    var output: File? = null
                                     val result = runCatching {
+                                        File.createTempFile("creatz_edited_", ".mp3", ctx.cacheDir).also {
+                                            output = it
+                                        }
+                                    }.mapCatching { tempFile ->
                                         Mp3MetadataEditor.writeCopy(
-                                            ctx, Uri.parse(source), output,
+                                            ctx, Uri.parse(source), tempFile,
                                             Mp3Metadata(metadataTitle, metadataArtist, metadataAlbum, metadataGenre, metadataYear, metadataTrack)
                                         )
+                                        tempFile
                                     }
                                     mainHandler.post {
-                                        result.onSuccess {
-                                            pendingMetadataFile = output
+                                        result.onSuccess { tempFile ->
+                                            pendingMetadataFile = tempFile
                                             pendingMetadataUri = source
                                             metadataSaveLauncher.launch("CREATZ_edited.mp3")
                                         }.onFailure {
                                             metadataBusy = false
-                                            output.delete()
+                                            output?.delete()
                                             metadataError = "Metadata edit failed: ${it.message ?: "unknown error"}"
                                         }
                                     }
@@ -1995,6 +2801,40 @@ private fun CREATZMainContent() {
                 dismissButton = { TextButton(onClick = { showDemoEditor = false }) { Text("Cancel") } }
             )
         }
+        pendingArtworkCrop?.let { sourceBitmap ->
+            ArtworkCropDialog(
+                bitmap = sourceBitmap,
+                onCancel = {
+                    pendingArtworkCrop = null
+                    sourceBitmap.recycle()
+                },
+                onCrop = { cropped ->
+                    pendingArtworkCrop = null
+                    sourceBitmap.recycle()
+                    artworkBusy = true
+                    artworkError = null
+                    backupExecutor.execute {
+                        val savedArtwork = runCatching {
+                            val artworkDirectory = File(ctx.filesDir, "album_artwork").apply { mkdirs() }
+                            val artworkFile = File(artworkDirectory, "cover_${System.currentTimeMillis()}.jpg")
+                            artworkFile.outputStream().buffered().use { output ->
+                                if (!cropped.compress(Bitmap.CompressFormat.JPEG, 94, output)) {
+                                    throw IllegalStateException("Could not save cropped artwork.")
+                                }
+                            }
+                            Uri.fromFile(artworkFile).toString()
+                        }
+                        cropped.recycle()
+                        mainHandler.post {
+                            artworkBusy = false
+                            savedArtwork.onSuccess {
+                                if (artworkTarget == "edit") editReleaseCoverUri = it else newProjectCoverUri = it
+                            }.onFailure { artworkError = it.message ?: "Could not save cropped artwork." }
+                        }
+                    }
+                }
+            )
+        }
         if (showDialog) {
             AlertDialog(
                 onDismissRequest = { showDialog = false },
@@ -2003,7 +2843,7 @@ private fun CREATZMainContent() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Choose release type")
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Album", "Single").forEach { type ->
+                            listOf("Album", "EP", "Single").forEach { type ->
                                 FilterChip(
                                     selected = projectKind == type,
                                     onClick = { projectKind = type },
@@ -2011,13 +2851,13 @@ private fun CREATZMainContent() {
                                 )
                             }
                         }
-                        OutlinedTextField(albumName, { albumName = it }, label = { Text(if (projectKind == "Single") "Single release title" else "Album title") }, singleLine = true)
+                        OutlinedTextField(albumName, { albumName = it }, label = { Text(when (projectKind) { "Single" -> "Single release title"; "EP" -> "EP title"; else -> "Album title" }) }, singleLine = true)
                         if (projectKind == "Single") {
                             OutlinedTextField(singleTrackName, { singleTrackName = it }, label = { Text("Track title") }, singleLine = true)
                             Text("A single starts with one track. You can add demo versions to it.", color = muted, style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedTextField(genre, { genre = it }, label = { Text("Genre") }, singleLine = true)
-                        OutlinedTextField(concept, { concept = it }, label = { Text(if (projectKind == "Single") "Release notes (optional)" else "Album concept") }, minLines = 2)
+                        OutlinedTextField(concept, { concept = it }, label = { Text(when (projectKind) { "Single" -> "Release notes (optional)"; "EP" -> "EP concept"; else -> "Album concept" }) }, minLines = 2)
                     }
                 },
                 confirmButton = {
@@ -2029,7 +2869,7 @@ private fun CREATZMainContent() {
                                     songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
                                     kind = "Single")
                             } else {
-                                Project(title, genre.trim(), concept.trim(), kind = "Album")
+                                Project(title, genre.trim(), concept.trim(), kind = projectKind)
                             }
                             projects = projects + created
                             save()
@@ -2046,6 +2886,74 @@ private fun CREATZMainContent() {
                 dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } }
             )
         }
+}
+
+@Composable
+private fun ArtworkCropDialog(
+    bitmap: Bitmap,
+    onCancel: () -> Unit,
+    onCrop: (Bitmap) -> Unit
+) {
+    var zoom by remember(bitmap) { mutableFloatStateOf(1f) }
+    var pan by remember(bitmap) { mutableStateOf(Offset.Zero) }
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val cropPixels = with(density) { 300.dp.toPx() }
+    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 8.dp
+        ) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Crop album artwork", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Drag to reposition the image and adjust the zoom.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
+                Canvas(
+                    Modifier.size(300.dp).clip(RoundedCornerShape(14.dp))
+                        .pointerInput(bitmap, zoom) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                pan = Offset(pan.x + drag.x, pan.y + drag.y)
+                            }
+                        }
+                ) {
+                    val baseScale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
+                    val scale = baseScale * zoom
+                    val width = bitmap.width * scale
+                    val height = bitmap.height * scale
+                    val left = (size.width - width) / 2f + pan.x
+                    val top = (size.height - height) / 2f + pan.y
+                    drawImage(image, dstOffset = IntOffset(left.toInt(), top.toInt()),
+                        dstSize = IntSize(width.toInt(), height.toInt()))
+                    drawRect(Color.White.copy(alpha = 0.8f), style = Stroke(width = 1.dp.toPx()))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ZoomOut, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Slider(zoom, { zoom = it }, valueRange = 1f..3f, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ZoomIn, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(onClick = {
+                        val baseScale = maxOf(cropPixels / bitmap.width, cropPixels / bitmap.height)
+                        val scale = baseScale * zoom
+                        val cropSide = (cropPixels / scale).toInt().coerceIn(1, minOf(bitmap.width, bitmap.height))
+                        val centerX = bitmap.width / 2f - pan.x / scale
+                        val centerY = bitmap.height / 2f - pan.y / scale
+                        val left = (centerX - cropSide / 2f).toInt().coerceIn(0, bitmap.width - cropSide)
+                        val top = (centerY - cropSide / 2f).toInt().coerceIn(0, bitmap.height - cropSide)
+                        val cropped = Bitmap.createBitmap(bitmap, left, top, cropSide, cropSide)
+                        val output = Bitmap.createScaledBitmap(cropped, 1024, 1024, true)
+                        if (output !== cropped) cropped.recycle()
+                        onCrop(output)
+                    }, modifier = Modifier.weight(1f)) { Text("Use this crop") }
+                }
+            }
+        }
     }
 }
 
@@ -2059,76 +2967,135 @@ private fun SettingPreference(
     title: String,
     description: String,
     checked: Boolean,
+    dark: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .background(card, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val surface = if (dark) Color(0xFF1C1922) else Color.White
+    val surfaceVariant = if (dark) Color(0xFF292630) else Color(0xFFF0F0F3)
+    val content = if (dark) Color(0xFFF5F3F7) else Color(0xFF111114)
+    val secondaryContent = if (dark) Color(0xFFBEB8C5) else Color(0xFF77777F)
+    val themedGlass = Brush.linearGradient(listOf(surfaceVariant, surface))
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        color = surface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else Color(0x14000000)),
+        shadowElevation = 6.dp
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, color = muted, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(20.dp)).background(themedGlass).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, color = content, fontWeight = FontWeight.SemiBold)
+                Text(description, color = secondaryContent, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
-private fun PlayerInfoTile(modifier: Modifier, label: String, value: String) {
-    Column(
-        modifier.background(card, RoundedCornerShape(16.dp)).padding(16.dp)
+private fun PlayerInfoTile(modifier: Modifier, label: String, value: String, dark: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    val themedGlass = Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surface))
+    Surface(
+        modifier,
+        color = if (dark) Color(0x66302B3A) else Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.14f) else scheme.onSurface.copy(alpha = 0.10f)),
+        shadowElevation = if (dark) 10.dp else 6.dp
     ) {
-        Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        Text(value, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        Column(Modifier.background(
+            if (dark) Brush.linearGradient(listOf(Color(0x553C3548), Color(0x33201D29))) else themedGlass
+        ).padding(16.dp)) {
+            Text(label, color = if (dark) Color(0xFFB9B4C2) else scheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Text(value, color = scheme.onSurface,
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        }
     }
 }
 
 @Composable
 private fun Heading(text: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 14.dp))
+    Text(text, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 14.dp))
 }
 
 @Composable
 private fun Placeholder(title: String, body: String) {
-    Column(
-        Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).padding(18.dp)
+    val scheme = MaterialTheme.colorScheme
+    val themedGlass = Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surface))
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
+        shadowElevation = 6.dp
     ) {
-        Text(title, fontWeight = FontWeight.SemiBold)
-        Text(body, color = muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
-@Composable
-private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val bitmap = remember(uri) {
-        if (uri.isBlank()) null else runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-        }.getOrNull()
-    }
-    Box(modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(themedGlass).padding(18.dp)) {
+            Text(title, color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
+            Text(body, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 6.dp))
+        }
     }
 }
 
 @Composable
 private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).clickable { onClick() }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val scheme = MaterialTheme.colorScheme
+    val glass = Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surface))
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp).clickable { onClick() },
+        color = scheme.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
+        shadowElevation = 7.dp
     ) {
-        CoverArt(p.coverUri, Modifier.size(62.dp))
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(p.name, fontWeight = FontWeight.SemiBold)
-            val totalDemos = p.songs.sumOf { it.demos.size }
-            Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
-            Text("Stage · ${p.stage}", color = accent, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(22.dp)).background(glass).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CoverArt(p.coverUri, Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(p.name, color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
+                val totalDemos = p.songs.sumOf { it.demos.size }
+                Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos",
+                    color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 5.dp))
+                Text("Stage · ${p.stage}", color = scheme.primary, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = scheme.onSurfaceVariant)
         }
     }
 }
+
+@Composable
+private fun CoverArt(
+    uri: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp)
+) {
+    Box(
+        modifier
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF3A2A6E), Color(0xFFFF5C93)))),
+        contentAlignment = Alignment.Center
+    ) {
+        if (uri.isNotBlank()) {
+            AsyncImage(
+                model = Uri.parse(uri),
+                contentDescription = "Album artwork",
+                modifier = Modifier.fillMaxSize().clip(shape),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
