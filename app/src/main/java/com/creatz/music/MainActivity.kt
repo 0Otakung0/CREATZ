@@ -2051,6 +2051,19 @@ private fun CREATZMainContent(
                     val window = (playerDialogView.parent as? DialogWindowProvider)?.window
                     window?.let {
                         WindowCompat.setDecorFitsSystemWindows(it, false)
+                        it.setLayout(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        @Suppress("DEPRECATION")
+                        it.decorView.systemUiVisibility = (
+                            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            )
                         WindowInsetsControllerCompat(it, it.decorView).apply {
                             hide(WindowInsetsCompat.Type.systemBars())
                             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -2070,7 +2083,7 @@ private fun CREATZMainContent(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(listOf(Color(0xD9302638), Color(0xD917141E), Color(0xE0100F18)))
                             ).verticalScroll(rememberScrollState())
-                                .padding(horizontal = 25.dp, vertical = 17.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2090,41 +2103,64 @@ private fun CREATZMainContent(
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                                 shape = RoundedCornerShape(30.dp),
-                                color = Color(0xFF211C2A),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                                shadowElevation = 22.dp
+                                color = Color.Transparent,
+                                border = BorderStroke(0.dp, Color.Transparent),
+                                shadowElevation = 0.dp
                             ) {
                                 Box(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(12.dp)) {
-                                        // Soft reactive halo sits behind the cover, visible at its edges.
+                                    Canvas(Modifier.matchParentSize().blur(18.dp)) {
+                                        // Multi-layer ambient halo follows the live FFT energy around the artwork.
                                         val active = playingUri != null && playingUri == selectedPlayerUri
                                         var totalEnergy = 0f
-                                        if (active) for (band in visualizerBars.indices) totalEnergy += visualizerBars[band]
-                                        // Reading the frame counter invalidates this draw scope on every FFT poll.
-                                        val energy = if (active) {
-                                            (totalEnergy / visualizerBars.size + (visualizerFrame % 2) * 0.001f)
-                                                .coerceIn(0f, 1f)
-                                        } else 0f
-                                        val inset = 5.dp.toPx()
+                                        var peakEnergy = 0f
+                                        if (active) {
+                                            for (band in visualizerBars.indices) {
+                                                val value = visualizerBars[band].coerceIn(0f, 1f)
+                                                totalEnergy += value
+                                                if (value > peakEnergy) peakEnergy = value
+                                            }
+                                        }
+                                        val averageEnergy = if (active) totalEnergy / visualizerBars.size else 0f
+                                        val energy = (averageEnergy * 1.8f + peakEnergy * 0.42f)
+                                            .coerceIn(0f, 1f)
+                                        val inset = 12.dp.toPx()
+                                        val bounds = Offset(inset, inset)
+                                        val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                                        val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
+                                        val haloBrush = Brush.sweepGradient(listOf(
+                                            accent.copy(alpha = 0.18f + energy * 0.42f),
+                                            violet.copy(alpha = 0.16f + energy * 0.38f),
+                                            Color(0xFFFF8AB5).copy(alpha = 0.20f + energy * 0.44f),
+                                            Color(0xFF9C8BFF).copy(alpha = 0.16f + energy * 0.38f),
+                                            accent.copy(alpha = 0.18f + energy * 0.42f)
+                                        ))
                                         drawRoundRect(
-                                            brush = Brush.sweepGradient(listOf(
-                                                accent.copy(alpha = 0.22f + energy * 0.48f),
-                                                violet.copy(alpha = 0.18f + energy * 0.42f),
-                                                Color(0xFFFF8AB5).copy(alpha = 0.22f + energy * 0.48f),
-                                                Color(0xFF9C8BFF).copy(alpha = 0.18f + energy * 0.42f),
-                                                accent.copy(alpha = 0.22f + energy * 0.48f)
-                                            )),
-                                            topLeft = Offset(inset, inset),
-                                            size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(35.dp.toPx()),
-                                            style = Stroke(width = (13f + energy * 10f).dp.toPx())
+                                            brush = haloBrush,
+                                            topLeft = bounds,
+                                            size = haloSize,
+                                            cornerRadius = radius,
+                                            style = Stroke(width = (24f + energy * 12f).dp.toPx())
+                                        )
+                                        drawRoundRect(
+                                            brush = haloBrush,
+                                            topLeft = bounds,
+                                            size = haloSize,
+                                            cornerRadius = radius,
+                                            style = Stroke(width = (12f + energy * 8f).dp.toPx())
+                                        )
+                                        drawRoundRect(
+                                            brush = haloBrush,
+                                            topLeft = bounds,
+                                            size = haloSize,
+                                            cornerRadius = radius,
+                                            style = Stroke(width = (3f + energy * 4f).dp.toPx())
                                         )
                                     }
                                     if (current.first.coverUri.isNotBlank()) {
-                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(8.dp), RoundedCornerShape(22.dp))
+                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(12.dp), RoundedCornerShape(26.dp))
                                     } else {
                                         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
