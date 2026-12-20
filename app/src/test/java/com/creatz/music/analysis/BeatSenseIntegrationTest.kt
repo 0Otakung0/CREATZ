@@ -233,6 +233,10 @@ class BeatSenseIntegrationTest {
         assertThrows(IllegalArgumentException::class.java) { TempoDetector.fold(0.0, 80.0, 160.0) }
         assertThrows(IllegalArgumentException::class.java) { TempoDetector.fold(120.0, 0.0, 160.0) }
         assertThrows(IllegalArgumentException::class.java) { TempoDetector(11025).estimate(160.0, 80.0) }
+        val foldedDown = TempoDetector.fold(120.0, 100.0, 110.0)
+        val foldedUp = TempoDetector.fold(90.0, 100.0, 110.0)
+        assertTrue(foldedDown >= 100.0 && foldedDown < 110.0)
+        assertEquals(100.0, foldedUp, 0.000001)
     }
 
     @Test fun fftRejectsBuffersShorterThanItsConfiguredSize() {
