@@ -20,6 +20,20 @@ class AudioVisualizerProcessorTest {
     }
 
     @Test
+    fun snapshotCopiesPublishedBandsIntoReusableDestination() {
+        val expected = FloatArray(32) { it / 32f }
+        val destination = FloatArray(32)
+        AudioVisualizerState.publish(expected)
+
+        AudioVisualizerState.copySnapshotInto(destination)
+
+        expected.indices.forEach { index ->
+            assertEquals(expected[index], destination[index], 0f)
+        }
+        AudioVisualizerState.clear()
+    }
+
+    @Test
     fun pcm16IsPassedThroughAndProducesFrequencyBands() {
         val processor = VisualizerAudioProcessor()
         processor.configure(AudioProcessor.AudioFormat(SAMPLE_RATE, 2, C.ENCODING_PCM_16BIT))
