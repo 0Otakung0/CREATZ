@@ -56,27 +56,22 @@ class CoalescingSaverTest {
     @Test fun newerSnapshotReplacesOneThatFailedWhileWriting() {
         val executor = QueuedExecutor()
         val saved = mutableListOf<String>()
-        val saver = CoalescingSaver<String>(
+        lateinit var saver: CoalescingSaver<String>
+        saver = CoalescingSaver(
             executor = executor,
             persist = { value ->
                 if (value == "old") {
-                    saverHolder!!.submit("new")
+                    saver.submit("new")
                     throw IllegalStateException("old snapshot failed")
                 }
                 saved += value
             }
         )
-        saverHolder = saver
 
         saver.submit("old")
         executor.runNext()
 
         assertEquals(listOf("new"), saved)
         assertTrue(executor.size() == 0)
-        saverHolder = null
-    }
-
-    companion object {
-        private var saverHolder: CoalescingSaver<String>? = null
     }
 }
