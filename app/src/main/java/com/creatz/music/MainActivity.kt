@@ -1967,9 +1967,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         if (current != null) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                shape = RoundedCornerShape(26.dp),
-                                color = card,
-                                shadowElevation = 14.dp
+                                shape = RoundedCornerShape(30.dp),
+                                color = Color(0xFF211C2A),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                shadowElevation = 22.dp
                             ) {
                                 Box(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
@@ -1985,62 +1986,72 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         }
                                     }
                                     Canvas(Modifier.matchParentSize()) {
-                                        // Read the frame tick in the draw phase so the reusable array
-                                        // can update without allocating a new Compose state object.
+                                        // Soft, continuous spectral halo instead of hard segmented rails.
                                         val frame = visualizerFrame
                                         val active = playingUri != null && playingUri == selectedPlayerUri
-                                        val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
+                                        val energy = if (active) visualizerBars.average().coerceIn(0f, 1f) else 0f
                                         val inset = 8.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                                        val corner = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx())
-                                        // Keep a clearly visible Rose Glass frame while idle; audio energy
-                                        // adds brightness and thickness without relying on GPU blur.
-                                        val glow = if (active) energy else 0f
+                                        val corner = androidx.compose.ui.geometry.CornerRadius(27.dp.toPx())
+                                        val haloBrush = Brush.sweepGradient(
+                                            listOf(
+                                                accent.copy(alpha = 0.42f + energy.toFloat() * 0.38f),
+                                                violet.copy(alpha = 0.34f + energy.toFloat() * 0.32f),
+                                                Color(0xFFFF8AB5).copy(alpha = 0.42f + energy.toFloat() * 0.34f),
+                                                accent.copy(alpha = 0.42f + energy.toFloat() * 0.38f)
+                                            )
+                                        )
                                         drawRoundRect(
-                                            color = accent.copy(alpha = if (active) 0.20f + glow * 0.22f else 0.12f),
+                                            brush = haloBrush,
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
-                                            style = Stroke(width = (8f + glow * 7f).dp.toPx())
+                                            style = Stroke(width = (12f + energy.toFloat() * 5f).dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = violet.copy(alpha = if (active) 0.18f + glow * 0.26f else 0.10f),
-                                            topLeft = Offset(inset + 2.dp.toPx(), inset + 2.dp.toPx()),
-                                            size = Size(rectSize.width - 4.dp.toPx(), rectSize.height - 4.dp.toPx()),
+                                            color = Color.White.copy(alpha = 0.24f + energy.toFloat() * 0.22f),
+                                            topLeft = Offset(inset + 3.dp.toPx(), inset + 3.dp.toPx()),
+                                            size = Size(rectSize.width - 6.dp.toPx(), rectSize.height - 6.dp.toPx()),
                                             cornerRadius = corner,
-                                            style = Stroke(width = (3f + glow * 3f).dp.toPx())
+                                            style = Stroke(width = 1.4.dp.toPx())
                                         )
-                                        drawRoundRect(
-                                            color = softPink.copy(alpha = if (active) 0.68f + glow * 0.28f else 0.48f),
-                                            topLeft = Offset(inset, inset),
-                                            size = rectSize,
-                                            cornerRadius = corner,
-                                            style = Stroke(width = (1.8f + glow * 1.2f).dp.toPx())
-                                        )
-                                        // 32 beat-reactive light segments travel around the artwork edge.
-                                        val sideLength = size.width - inset * 2f
-                                        val segmentLength = sideLength / 8f
-                                        visualizerBars.forEachIndexed { index, rawLevel ->
-                                            val level = if (active) rawLevel.coerceIn(0f, 1f) else 0f
-                                            val alpha = 0.22f + level * 0.78f
-                                            val start = index % 8
-                                            val t = (start + 0.5f) * segmentLength
-                                            val (a, b) = when (index / 8) {
-                                                0 -> Offset(inset + t - segmentLength * 0.28f, inset) to Offset(inset + t + segmentLength * 0.28f, inset)
-                                                1 -> Offset(size.width - inset, inset + t - segmentLength * 0.28f) to Offset(size.width - inset, inset + t + segmentLength * 0.28f)
-                                                2 -> Offset(size.width - inset - t + segmentLength * 0.28f, size.height - inset) to Offset(size.width - inset - t - segmentLength * 0.28f, size.height - inset)
-                                                else -> Offset(inset, size.height - inset - t + segmentLength * 0.28f) to Offset(inset, size.height - inset - t - segmentLength * 0.28f)
+                                        // Fine spectrum sparks sit close to the cover edge and breathe with the audio.
+                                        val perimeter = (rectSize.width + rectSize.height) * 2f
+                                        val unit = perimeter / visualizerBars.size
+                                        visualizerBars.forEachIndexed { index, raw ->
+                                            val level = if (active) raw.coerceIn(0f, 1f) else 0f
+                                            val length = (3.5f + level * 13f).dp.toPx()
+                                            val distance = (index + 0.5f) * unit
+                                            val x: Float
+                                            val y: Float
+                                            val dx: Float
+                                            val dy: Float
+                                            when {
+                                                distance < rectSize.width -> {
+                                                    x = inset + distance; y = inset; dx = 0f; dy = -length
+                                                }
+                                                distance < rectSize.width + rectSize.height -> {
+                                                    x = size.width - inset; y = inset + distance - rectSize.width; dx = length; dy = 0f
+                                                }
+                                                distance < rectSize.width * 2f + rectSize.height -> {
+                                                    x = size.width - inset - (distance - rectSize.width - rectSize.height)
+                                                    y = size.height - inset; dx = 0f; dy = length
+                                                }
+                                                else -> {
+                                                    x = inset; y = size.height - inset - (distance - rectSize.width * 2f - rectSize.height)
+                                                    dx = -length; dy = 0f
+                                                }
                                             }
                                             drawLine(
-                                                color = (if (index % 4 == 0) violet else softPink).copy(alpha = alpha),
-                                                start = a,
-                                                end = b,
-                                                strokeWidth = (1.5f + level * 2.5f).dp.toPx(),
+                                                color = (if (index % 3 == 0) violet else Color(0xFFFF6F9D))
+                                                    .copy(alpha = 0.16f + level * 0.78f),
+                                                start = Offset(x, y),
+                                                end = Offset(x + dx, y + dy),
+                                                strokeWidth = (1.2f + level * 1.8f).dp.toPx(),
                                                 cap = androidx.compose.ui.graphics.StrokeCap.Round
                                             )
                                         }
-                                    }
-                                }
+                                    }                                }
                             }
                             Spacer(Modifier.height(27.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
