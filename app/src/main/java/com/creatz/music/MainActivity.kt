@@ -416,6 +416,7 @@ private fun CREATZMainContent(
         mutableStateOf(prefs.getString("session_player_uri", null))
     }
     var showLyricsScreen by remember { mutableStateOf(false) }
+    var showQueueScreen by remember { mutableStateOf(false) }
     // Player.Listener is keyed by the controller, so read the latest dialog selection.
     val currentSelectedPlayerUri by rememberUpdatedState(selectedPlayerUri)
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
@@ -2253,7 +2254,7 @@ private fun CREATZMainContent(
                                     Spacer(Modifier.width(7.dp))
                                     Text("LYRICS", color = Color.White)
                                 }
-                                TextButton(onClick = { /* Queue view will be added separately. */ }) {
+                                TextButton(onClick = { showQueueScreen = true }) {
                                     Icon(Icons.Default.QueueMusic, null, tint = Color.White)
                                     Spacer(Modifier.width(7.dp))
                                     Text("QUEUE", color = Color.White)
@@ -2445,6 +2446,67 @@ private fun CREATZMainContent(
                                             Icon(Icons.Default.SkipNext, "Next", tint = Color.White)
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (showQueueScreen && selectedPlayerUri != null) {
+            val queueEntries = projects.flatMap { project ->
+                project.songs.flatMap { song ->
+                    song.demos.map { demo -> Triple(project, song, demo) }
+                }
+            }
+            Dialog(
+                onDismissRequest = { showQueueScreen = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f).padding(horizontal = 18.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xFF17141D),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Column(Modifier.fillMaxSize().padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("PLAY QUEUE", color = Color.White, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { showQueueScreen = false }) {
+                                Icon(Icons.Default.Close, "Close queue", tint = Color.White)
+                            }
+                        }
+                        Text("${queueEntries.size} tracks in your library queue", color = Color(0xFFBEB8C5),
+                            style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(12.dp))
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(queueEntries) { entry ->
+                                val isCurrent = entry.third.uri == selectedPlayerUri
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(if (isCurrent) Color(0x553E3046) else Color.Transparent,
+                                            RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            selectedPlayerUri = entry.third.uri
+                                            playDemo(entry.third.uri)
+                                            showQueueScreen = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(if (isCurrent) Icons.Default.Equalizer else Icons.Default.MusicNote,
+                                        null, tint = if (isCurrent) accent else Color(0xFFBEB8C5))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(entry.second.name, color = Color.White, fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1)
+                                        Text("${entry.first.name} • ${entry.third.name}", color = Color(0xFFBEB8C5),
+                                            style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    }
+                                    if (isCurrent) Text("PLAYING", color = accent,
+                                        style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
