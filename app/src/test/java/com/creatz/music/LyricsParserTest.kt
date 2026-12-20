@@ -86,4 +86,23 @@ class LyricsParserTest {
         assertEquals("First lyric", lines.single().text)
     }
 
+    @Test fun ttmlPreservesParagraphTimingNestedTextAndLineBreaks() {
+        val content = """
+            <tt xmlns="http://www.w3.org/ns/ttml">
+              <body><div>
+                <p begin="00:00:01.250">First <span>timed</span><br/>line</p>
+                <p begin="2.5s">Second line</p>
+              </div></body>
+            </tt>
+        """.trimIndent()
+
+        val lines = LyricsParser.parse(content, "TTML")
+
+        assertEquals(2, lines.size)
+        assertEquals(1250L, lines[0].startMs)
+        assertEquals("First timed\nline", lines[0].text)
+        assertEquals(2500L, lines[1].startMs)
+        assertEquals("Second line", lines[1].text)
+    }
+
 }
