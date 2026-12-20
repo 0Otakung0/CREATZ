@@ -78,6 +78,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 
@@ -1213,7 +1214,7 @@ private fun CREATZMainContent(
                                 .padding(horizontal = 12.dp, vertical = 7.dp)
                                 .hazeEffect(state = bottomGlassHaze) {
                                     blurRadius = 26.dp
-                                    tint(if (isDarkMode) Color(0xCC191720) else Color(0xBFFFFFFF))
+                                    tints = listOf(HazeTint(if (isDarkMode) Color(0xCC191720) else Color(0xBFFFFFFF)))
                                     noiseFactor = 0.06f
                                 },
                             color = if (isDarkMode) Color(0x55221F29) else Color(0x55FFFFFF),
@@ -1278,7 +1279,7 @@ private fun CREATZMainContent(
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                             .hazeEffect(state = bottomGlassHaze) {
                                 blurRadius = 30.dp
-                                tint(if (isDarkMode) Color(0xD0191720) else Color(0xC9FFFFFF))
+                                tints = listOf(HazeTint(if (isDarkMode) Color(0xD0191720) else Color(0xC9FFFFFF)))
                                 noiseFactor = 0.055f
                             },
                         color = if (isDarkMode) Color(0x44221F29) else Color(0x44FFFFFF),
