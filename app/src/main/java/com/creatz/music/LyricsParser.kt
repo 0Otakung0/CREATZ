@@ -65,9 +65,10 @@ object LyricsParser {
                 emptyList()
             } else {
                 val lyric = rawLine.substring(matches.last().range.last + 1).trim()
-                matches.map { match ->
-                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
+                matches.flatMap { match ->
+                    val minutes = match.groupValues[1].toLongOrNull() ?: return@flatMap emptyList()
+                    val seconds = match.groupValues[2].toLongOrNull() ?: return@flatMap emptyList()
+                    if (seconds !in 0L..59L) return@flatMap emptyList()
                     val fraction = match.groupValues[3]
                     val millis = when (fraction.length) {
                         1 -> (fraction.toLongOrNull() ?: 0L) * 100L
@@ -75,7 +76,13 @@ object LyricsParser {
                         3 -> fraction.toLongOrNull() ?: 0L
                         else -> 0L
                     }
-                    LyricLine((minutes * 60L + seconds) * 1000L + millis, lyric)
+                    val timestamp = runCatching {
+                        Math.addExact(
+                            Math.multiplyExact(Math.addExact(Math.multiplyExact(minutes, 60L), seconds), 1000L),
+                            millis
+                        )
+                    }.getOrNull() ?: return@flatMap emptyList()
+                    listOf(LyricLine(timestamp, lyric))
                 }
             }
         }.sortedBy { it.startMs ?: Long.MAX_VALUE }.toList()
@@ -141,9 +148,11 @@ object LyricsParser {
         val input = value.trim()
         val clock = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d+))?""").matchEntire(input)
         if (clock != null) {
+            val hasHours = clock.groupValues[1].isNotEmpty()
             val hours = clock.groupValues[1].toLongOrNull() ?: 0L
             val minutes = clock.groupValues[2].toLongOrNull() ?: 0L
             val seconds = clock.groupValues[3].toLongOrNull() ?: 0L
+            if (seconds !in 0L..59L || (hasHours && minutes !in 0L..59L)) return null
             val fraction = clock.groupValues[4]
             val fractionMs = when {
                 fraction.isEmpty() -> 0L
@@ -151,7 +160,12 @@ object LyricsParser {
                 fraction.length == 2 -> (fraction.toLongOrNull() ?: 0L) * 10L
                 else -> (fraction.toLongOrNull() ?: 0L) * 100L
             }
-            return ((hours * 60L + minutes) * 60L + seconds) * 1000L + fractionMs
+            return runCatching {
+                Math.addExact(
+                    Math.multiplyExact(Math.addExact(Math.multiplyExact(Math.addExact(Math.multiplyExact(hours, 60L), minutes), 60L), seconds), 1000L),
+                    fractionMs
+                )
+            }.getOrNull()
         }
         val offset = Regex("""(\d+(?:\.\d+)?)(ms|s)""", RegexOption.IGNORE_CASE).matchEntire(input)
             ?: return null
