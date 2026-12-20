@@ -2194,56 +2194,6 @@ private fun CREATZMainContent(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(24.dp)) {
-                                        // Multi-layer ambient halo follows the live FFT energy around the artwork.
-                                        val active = playingUri != null && playingUri == selectedPlayerUri
-                                        var totalEnergy = 0f
-                                        var peakEnergy = 0f
-                                        if (active) {
-                                            for (band in visualizerBars.indices) {
-                                                val value = visualizerBars[band].coerceIn(0f, 1f)
-                                                totalEnergy += value
-                                                if (value > peakEnergy) peakEnergy = value
-                                            }
-                                        }
-                                        val averageEnergy = if (active) totalEnergy / visualizerBars.size else 0f
-                                        // Increase the visible reaction to quieter sections while keeping
-                                        // peaks controlled, so the artwork halo follows the music more clearly.
-                                        val energy = (averageEnergy * 2.8f + peakEnergy * 0.72f)
-                                            .coerceIn(0f, 1f)
-                                        val inset = 34.dp.toPx()
-                                        val bounds = Offset(inset, inset)
-                                        val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                                        val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
-                                        val haloBrush = Brush.sweepGradient(listOf(
-                                            accent.copy(alpha = 0.22f + energy * 0.52f),
-                                            violet.copy(alpha = 0.20f + energy * 0.48f),
-                                            Color(0xFFFF8AB5).copy(alpha = 0.24f + energy * 0.52f),
-                                            Color(0xFF9C8BFF).copy(alpha = 0.20f + energy * 0.48f),
-                                            accent.copy(alpha = 0.18f + energy * 0.42f)
-                                        ))
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (24f + energy * 12f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (13f + energy * 7f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (5f + energy * 4f).dp.toPx())
-                                        )
-                                    }
                                     if (current.first.coverUri.isNotBlank()) {
                                         CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(12.dp), RoundedCornerShape(26.dp))
                                     } else {
