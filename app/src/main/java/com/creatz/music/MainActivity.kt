@@ -893,10 +893,31 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 val savedArtwork = runCatching {
                     val artworkDirectory = File(ctx.filesDir, "album_artwork").apply { mkdirs() }
                     val artworkFile = File(artworkDirectory, "cover_${System.currentTimeMillis()}.img")
-                    val input = ctx.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("The selected image could not be opened.")
-                    input.use { source -> artworkFile.outputStream().use { target -> source.copyTo(target) } }
-                    Uri.fromFile(artworkFile).toString()
+                    try {
+                        val input = ctx.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("The selected image could not be opened.")
+                        input.use { source ->
+                            artworkFile.outputStream().buffered().use { target ->
+                                val buffer = ByteArray(16 * 1024)
+                                var total = 0L
+                                var count = source.read(buffer)
+                                while (count >= 0) {
+                                    if (count > 0) {
+                                        total += count
+                                        if (total > 30L * 1024 * 1024) {
+                                            throw IllegalStateException("Artwork image is larger than 30 MB.")
+                                        }
+                                        target.write(buffer, 0, count)
+                                    }
+                                    count = source.read(buffer)
+                                }
+                            }
+                        }
+                        Uri.fromFile(artworkFile).toString()
+                    } catch (error: Exception) {
+                        artworkFile.delete()
+                        throw error
+                    }
                 }
                 mainHandler.post {
                     artworkBusy = false
