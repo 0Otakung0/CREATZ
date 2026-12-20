@@ -27,11 +27,16 @@ internal class CoalescingSaver<T : Any>(
 
     private fun schedule() {
         if (!running.compareAndSet(false, true)) return
+        val revisionAtSchedule = revision.get()
         try {
             executor.execute(::drain)
         } catch (error: RejectedExecutionException) {
             running.set(false)
             report(error)
+            // A concurrent submit may have observed running=true and therefore skipped
+            // scheduling. Retry once for that newer revision, but never spin on a
+            // permanently shut-down executor when the pending revision is unchanged.
+            if (revision.get() != revisionAtSchedule) schedule()
         }
     }
 
