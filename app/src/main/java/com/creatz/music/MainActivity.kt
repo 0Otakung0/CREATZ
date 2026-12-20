@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1683,6 +1684,58 @@ private fun CREATZMainContent() {
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
+                                    Canvas(Modifier.matchParentSize()) {
+                                        val active = playingUri == selectedPlayerUri
+                                        val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
+                                        val inset = 5.dp.toPx()
+                                        val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                                        val corner = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx())
+                                        // Layered translucent strokes create a soft neon aura without
+                                        // an expensive blur or an additional graphics layer.
+                                        drawRoundRect(
+                                            color = Color(0xFFCE82A0).copy(alpha = 0.08f + energy * 0.13f),
+                                            topLeft = Offset(inset, inset),
+                                            size = rectSize,
+                                            cornerRadius = corner,
+                                            style = Stroke(width = 13.dp.toPx())
+                                        )
+                                        drawRoundRect(
+                                            color = Color(0xFFCE82A0).copy(alpha = 0.16f + energy * 0.20f),
+                                            topLeft = Offset(inset, inset),
+                                            size = rectSize,
+                                            cornerRadius = corner,
+                                            style = Stroke(width = 6.dp.toPx())
+                                        )
+                                        drawRoundRect(
+                                            color = Color(0xFFFFC4DE).copy(alpha = 0.52f + energy * 0.35f),
+                                            topLeft = Offset(inset, inset),
+                                            size = rectSize,
+                                            cornerRadius = corner,
+                                            style = Stroke(width = 1.8.dp.toPx())
+                                        )
+                                        // 32 beat-reactive light segments travel around the artwork edge.
+                                        val sideLength = size.width - inset * 2f
+                                        val segmentLength = sideLength / 8f
+                                        visualizerBars.forEachIndexed { index, rawLevel ->
+                                            val level = if (active) rawLevel.coerceIn(0f, 1f) else 0f
+                                            val alpha = 0.22f + level * 0.78f
+                                            val start = index % 8
+                                            val t = (start + 0.5f) * segmentLength
+                                            val (a, b) = when (index / 8) {
+                                                0 -> Offset(inset + t - segmentLength * 0.28f, inset) to Offset(inset + t + segmentLength * 0.28f, inset)
+                                                1 -> Offset(size.width - inset, inset + t - segmentLength * 0.28f) to Offset(size.width - inset, inset + t + segmentLength * 0.28f)
+                                                2 -> Offset(size.width - inset - t + segmentLength * 0.28f, size.height - inset) to Offset(size.width - inset - t - segmentLength * 0.28f, size.height - inset)
+                                                else -> Offset(inset, size.height - inset - t + segmentLength * 0.28f) to Offset(inset, size.height - inset - t - segmentLength * 0.28f)
+                                            }
+                                            drawLine(
+                                                color = Color(0xFFFFD2E5).copy(alpha = alpha),
+                                                start = a,
+                                                end = b,
+                                                strokeWidth = (1.5f + level * 2.5f).dp.toPx(),
+                                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             Spacer(Modifier.height(27.dp))
@@ -1712,22 +1765,6 @@ private fun CREATZMainContent() {
                                 }
                                 Icon(Icons.Default.GraphicEq, "Audio playback", tint = accent, modifier = Modifier.size(27.dp))
                             }
-                            Spacer(Modifier.height(18.dp))
-                            Canvas(Modifier.fillMaxWidth().height(58.dp)) {
-                                val gap = 3.dp.toPx()
-                                val barWidth = ((size.width - gap * (visualizerBars.size - 1)) / visualizerBars.size).coerceAtLeast(1f)
-                                visualizerBars.forEachIndexed { index, level ->
-                                    val normalized = level.coerceIn(0f, 1f)
-                                    val barHeight = size.height * (0.07f + normalized * 0.93f)
-                                    drawRoundRect(
-                                        color = accent.copy(alpha = 0.48f + normalized * 0.52f),
-                                        topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
-                                        size = Size(barWidth, barHeight),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(12.dp))
                             Slider(
                                 value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
                                 onValueChange = { value ->
