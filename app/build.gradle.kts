@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    // Real backdrop blur for translucent mini-player and bottom navigation surfaces.
+    implementation("dev.chrisbanes.haze:haze:1.5.4")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("com.mpatric:mp3agic:0.9.1")
