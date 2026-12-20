@@ -26,6 +26,23 @@ class AudioVisualizerProcessorTest {
     }
 
     @Test
+    fun visualizerSmoothingUsesFastAttackAndGentleRelease() {
+        val attack = smoothVisualizerBand(previous = 0f, target = 1f, deltaSeconds = 0.016f)
+        val release = smoothVisualizerBand(previous = 1f, target = 0f, deltaSeconds = 0.016f)
+
+        assertTrue("Attack should be visible on the next frame", attack > 0.15f)
+        assertTrue("Release should decay more gently than attack rises", release > 1f - attack)
+        assertTrue(attack in 0f..1f)
+        assertTrue(release in 0f..1f)
+    }
+
+    @Test
+    fun visualizerSmoothingTreatsInvalidValuesAsSilence() {
+        assertEquals(0f, smoothVisualizerBand(Float.NaN, Float.NaN, 0.016f), 0f)
+        assertEquals(0f, smoothVisualizerBand(Float.POSITIVE_INFINITY, -1f, 0.016f), 0f)
+    }
+
+    @Test
     fun snapshotCopiesPublishedBandsIntoReusableDestination() {
         val expected = FloatArray(32) { it / 32f }
         val destination = FloatArray(32)

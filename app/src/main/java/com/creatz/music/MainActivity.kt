@@ -442,15 +442,23 @@ private fun CREATZMainContent(
 
     LaunchedEffect(playingUri) {
         if (playingUri != null) {
+            var previousFrameNanos = System.nanoTime()
             while (true) {
+                val frameNanos = System.nanoTime()
+                val deltaSeconds = ((frameNanos - previousFrameNanos) / 1_000_000_000f)
+                    .coerceIn(0.001f, 0.05f)
+                previousFrameNanos = frameNanos
                 AudioVisualizerState.copySnapshotInto(latestVisualizerBands)
                 for (index in visualizerBars.indices) {
-                    visualizerBars[index] =
-                        (visualizerBars[index] * 0.42f + latestVisualizerBands[index] * 0.58f)
-                            .coerceIn(0f, 1f)
+                    visualizerBars[index] = smoothVisualizerBand(
+                        previous = visualizerBars[index],
+                        target = latestVisualizerBands[index],
+                        deltaSeconds = deltaSeconds
+                    )
                 }
                 visualizerFrame++
-                delay(40)
+                // Follow display refresh more closely than the previous 25 FPS polling loop.
+                delay(16)
             }
         } else {
             visualizerBars.fill(0f)
@@ -2122,10 +2130,10 @@ private fun CREATZMainContent(
                                         val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
                                         val haloBrush = Brush.sweepGradient(listOf(
-                                            accent.copy(alpha = 0.18f + energy * 0.42f),
-                                            violet.copy(alpha = 0.16f + energy * 0.38f),
-                                            Color(0xFFFF8AB5).copy(alpha = 0.20f + energy * 0.44f),
-                                            Color(0xFF9C8BFF).copy(alpha = 0.16f + energy * 0.38f),
+                                            accent.copy(alpha = 0.22f + energy * 0.52f),
+                                            violet.copy(alpha = 0.20f + energy * 0.48f),
+                                            Color(0xFFFF8AB5).copy(alpha = 0.24f + energy * 0.52f),
+                                            Color(0xFF9C8BFF).copy(alpha = 0.20f + energy * 0.48f),
                                             accent.copy(alpha = 0.18f + energy * 0.42f)
                                         ))
                                         drawRoundRect(
@@ -2133,21 +2141,21 @@ private fun CREATZMainContent(
                                             topLeft = bounds,
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (24f + energy * 12f).dp.toPx())
+                                            style = Stroke(width = (26f + energy * 14f).dp.toPx())
                                         )
                                         drawRoundRect(
                                             brush = haloBrush,
                                             topLeft = bounds,
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (12f + energy * 8f).dp.toPx())
+                                            style = Stroke(width = (14f + energy * 10f).dp.toPx())
                                         )
                                         drawRoundRect(
                                             brush = haloBrush,
                                             topLeft = bounds,
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (3f + energy * 4f).dp.toPx())
+                                            style = Stroke(width = (4f + energy * 5f).dp.toPx())
                                         )
                                     }
                                     if (current.first.coverUri.isNotBlank()) {

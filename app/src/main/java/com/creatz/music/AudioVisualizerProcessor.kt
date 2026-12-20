@@ -14,6 +14,22 @@ import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlin.math.exp
+import kotlin.math.pow
+
+/**
+ * Time-based perceptual smoothing for the artwork glow.
+ * Fast attack keeps beats visible; slower release avoids flicker between FFT hops.
+ */
+internal fun smoothVisualizerBand(previous: Float, target: Float, deltaSeconds: Float): Float {
+    val safePrevious = previous.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val safeTarget = target.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    val perceptualTarget = safeTarget.pow(0.72f)
+    val timeConstant = if (perceptualTarget > safePrevious) 0.055f else 0.18f
+    val delta = deltaSeconds.coerceIn(0.001f, 0.05f)
+    val amount = (1f - exp(-delta / timeConstant)).coerceIn(0f, 1f)
+    return (safePrevious + (perceptualTarget - safePrevious) * amount).coerceIn(0f, 1f)
+}
 
 /** Immutable frequency-band snapshots consumed by the artwork glow. */
 internal object AudioVisualizerState {
