@@ -1161,7 +1161,7 @@ private fun CREATZMainContent(
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
                         extension == "qrc" -> "QRC"
-                        extension == "lrc" || Regex("(?m)^\\s*\\[\\d{1,2}:\\d{2}").containsMatchIn(content) -> "LRC"
+                        extension == "lrc" || Regex("(?m)^\\s*\\[\\d+:\\d{2}").containsMatchIn(content) -> "LRC"
                         extension in listOf("ttml", "ttlm", "xml") || content.contains("<tt", ignoreCase = true) -> "TTML"
                         else -> "Plain Text"
                     }
