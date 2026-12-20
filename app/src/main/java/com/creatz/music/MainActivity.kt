@@ -2001,56 +2001,28 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 accent.copy(alpha = 0.42f + energy.toFloat() * 0.38f)
                                             )
                                         )
+                                        // Layered, continuous glow: audio energy changes its bloom and intensity.
                                         drawRoundRect(
                                             brush = haloBrush,
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
-                                            style = Stroke(width = (12f + energy.toFloat() * 5f).dp.toPx())
+                                            style = Stroke(width = (23f + energy.toFloat() * 17f).dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = Color.White.copy(alpha = 0.24f + energy.toFloat() * 0.22f),
-                                            topLeft = Offset(inset + 3.dp.toPx(), inset + 3.dp.toPx()),
-                                            size = Size(rectSize.width - 6.dp.toPx(), rectSize.height - 6.dp.toPx()),
+                                            brush = haloBrush,
+                                            topLeft = Offset(inset + 1.dp.toPx(), inset + 1.dp.toPx()),
+                                            size = Size(rectSize.width - 2.dp.toPx(), rectSize.height - 2.dp.toPx()),
                                             cornerRadius = corner,
-                                            style = Stroke(width = 1.4.dp.toPx())
+                                            style = Stroke(width = (8f + energy.toFloat() * 5f).dp.toPx())
                                         )
-                                        // Fine spectrum sparks sit close to the cover edge and breathe with the audio.
-                                        val perimeter = (rectSize.width + rectSize.height) * 2f
-                                        val unit = perimeter / visualizerBars.size
-                                        visualizerBars.forEachIndexed { index, raw ->
-                                            val level = if (active) raw.coerceIn(0f, 1f) else 0f
-                                            val length = (3.5f + level * 13f).dp.toPx()
-                                            val distance = (index + 0.5f) * unit
-                                            val x: Float
-                                            val y: Float
-                                            val dx: Float
-                                            val dy: Float
-                                            when {
-                                                distance < rectSize.width -> {
-                                                    x = inset + distance; y = inset; dx = 0f; dy = -length
-                                                }
-                                                distance < rectSize.width + rectSize.height -> {
-                                                    x = size.width - inset; y = inset + distance - rectSize.width; dx = length; dy = 0f
-                                                }
-                                                distance < rectSize.width * 2f + rectSize.height -> {
-                                                    x = size.width - inset - (distance - rectSize.width - rectSize.height)
-                                                    y = size.height - inset; dx = 0f; dy = length
-                                                }
-                                                else -> {
-                                                    x = inset; y = size.height - inset - (distance - rectSize.width * 2f - rectSize.height)
-                                                    dx = -length; dy = 0f
-                                                }
-                                            }
-                                            drawLine(
-                                                color = (if (index % 3 == 0) violet else Color(0xFFFF6F9D))
-                                                    .copy(alpha = 0.16f + level * 0.78f),
-                                                start = Offset(x, y),
-                                                end = Offset(x + dx, y + dy),
-                                                strokeWidth = (1.2f + level * 1.8f).dp.toPx(),
-                                                cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                            )
-                                        }
+                                        drawRoundRect(
+                                            color = Color.White.copy(alpha = 0.34f + energy.toFloat() * 0.24f),
+                                            topLeft = Offset(inset + 5.dp.toPx(), inset + 5.dp.toPx()),
+                                            size = Size(rectSize.width - 10.dp.toPx(), rectSize.height - 10.dp.toPx()),
+                                            cornerRadius = corner,
+                                            style = Stroke(width = 1.2.dp.toPx())
+                                        )
                                     }                                }
                             }
                             Spacer(Modifier.height(27.dp))
@@ -2072,7 +2044,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     )
                                     Text(
                                         current.first.name,
-                                        color = muted,
+                                        color = Color(0xFFCBC5D0),
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.padding(top = 2.dp),
                                         maxLines = 1
@@ -2094,10 +2066,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 )
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatPlayerTime(playerPosition), color = muted, style = MaterialTheme.typography.labelSmall)
+                                Text(formatPlayerTime(playerPosition), color = Color(0xFFBEB8C5), style = MaterialTheme.typography.labelSmall)
                                 Text(
                                     "-${formatPlayerTime((playerDuration - playerPosition).coerceAtLeast(0))}",
-                                    color = muted,
+                                    color = Color(0xFFBEB8C5),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -2128,7 +2100,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     modifier = Modifier.size(54.dp)
                                 ) {
                                     Icon(Icons.Default.SkipPrevious, "Previous demo", modifier = Modifier.size(35.dp),
-                                        tint = if (currentIndex > 0) Color.White else muted)
+                                        tint = if (currentIndex > 0) Color.White else Color(0xFF77717E))
                                 }
                                 FilledIconButton(
                                     onClick = { playDemo(current.third.uri) },
@@ -2165,7 +2137,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     modifier = Modifier.size(54.dp)
                                 ) {
                                     Icon(Icons.Default.SkipNext, "Next demo", modifier = Modifier.size(35.dp),
-                                        tint = if (currentIndex >= 0 && currentIndex < allDemos.lastIndex) Color.White else muted)
+                                        tint = if (currentIndex >= 0 && currentIndex < allDemos.lastIndex) Color.White else Color(0xFF77717E))
                                 }
                             }
                             Spacer(Modifier.height(27.dp))
