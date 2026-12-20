@@ -47,6 +47,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.util.concurrent.Executors
@@ -769,9 +770,21 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             var entry = zip.nextEntry
                             while (entry != null) {
                                 if (!entry.isDirectory && entry.name == "backup.json") {
-                                    val bytes = zip.readBytes()
-                                    if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
-                                    metadataText = String(bytes, Charsets.UTF_8)
+                                    // Enforce the metadata limit while reading; readBytes() would
+                                    // allocate the entire untrusted ZIP entry before checking it.
+                                    val metadata = ByteArrayOutputStream()
+                                    val buffer = ByteArray(8 * 1024)
+                                    var count = zip.read(buffer)
+                                    while (count >= 0) {
+                                        if (count > 0) {
+                                            if (metadata.size().toLong() + count > 20L * 1024 * 1024) {
+                                                throw IllegalArgumentException("Backup metadata is too large.")
+                                            }
+                                            metadata.write(buffer, 0, count)
+                                        }
+                                        count = zip.read(buffer)
+                                    }
+                                    metadataText = metadata.toString(Charsets.UTF_8.name())
                                 } else if (!entry.isDirectory && (entry.name.startsWith("audio/") || entry.name.startsWith("images/"))) {
                                     val fileName = entry.name.substringAfterLast('/')
                                         .replace(Regex("[^A-Za-z0-9._-]"), "_")
