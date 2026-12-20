@@ -2059,6 +2059,15 @@ private fun CREATZMainContent(
                         it.setBackgroundDrawableResource(android.R.color.transparent)
                         it.statusBarColor = android.graphics.Color.TRANSPARENT
                         it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                        // Compose Dialog windows are normally centered inside the app's
+                        // content frame. Force the player window to start at screen origin
+                        // so no strip of the Home screen remains above the player.
+                        it.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+                        it.attributes = it.attributes.apply {
+                            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                            x = 0
+                            y = 0
+                        }
                         it.setLayout(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT
