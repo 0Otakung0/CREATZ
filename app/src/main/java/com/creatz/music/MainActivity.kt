@@ -2213,7 +2213,20 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 }
                             } else {
                                 Spacer(Modifier.height(18.dp))
-                                Placeholder("No lyrics yet", "Add lyrics from Track details to see them here while listening.")
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0x66302B3A),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                                ) {
+                                    Column(Modifier.padding(16.dp)) {
+                                        Text("NO LYRICS YET", color = Color(0xFFB9B4C2),
+                                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text("Add lyrics from Track details to see them here while listening.",
+                                            color = Color(0xFFB9B4C2), style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(top = 6.dp))
+                                    }
+                                }
                             }
                             if (current.third.note.isNotBlank()) {
                                 Spacer(Modifier.height(16.dp))
