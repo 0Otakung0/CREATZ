@@ -1241,7 +1241,7 @@ private fun CREATZMainContent(
                                             color = warmWhite
                                         )
                                         Text(
-                                            "Unknown  ·  ${activeDemo.first.name}",
+                                            "${activeDemo.second.genre.ifBlank { activeDemo.first.genre.ifBlank { "DEMO VERSION" } }}  ·  ${activeDemo.first.name}",
                                             maxLines = 1,
                                             color = muted,
                                             style = MaterialTheme.typography.labelSmall,
