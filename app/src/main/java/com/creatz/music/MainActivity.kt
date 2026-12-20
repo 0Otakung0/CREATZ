@@ -2508,6 +2508,8 @@ private fun CREATZMainContent(
     }
 }
 
+}
+
 private fun formatPlayerTime(milliseconds: Int): String {
     val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
