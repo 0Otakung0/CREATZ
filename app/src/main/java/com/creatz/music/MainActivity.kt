@@ -1990,28 +1990,29 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         val inset = 8.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val corner = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx())
-                                        // Layered translucent strokes create a soft neon aura without
-                                        // an expensive blur or an additional graphics layer.
+                                        // Keep a clearly visible Rose Glass frame while idle; audio energy
+                                        // adds brightness and thickness without relying on GPU blur.
+                                        val glow = if (active) energy else 0f
                                         drawRoundRect(
-                                            color = accent.copy(alpha = 0.08f + energy * 0.13f),
+                                            color = accent.copy(alpha = if (active) 0.20f + glow * 0.22f else 0.12f),
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
-                                            style = Stroke(width = 13.dp.toPx())
+                                            style = Stroke(width = (8f + glow * 7f).dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = accent.copy(alpha = 0.16f + energy * 0.20f),
-                                            topLeft = Offset(inset, inset),
-                                            size = rectSize,
+                                            color = violet.copy(alpha = if (active) 0.18f + glow * 0.26f else 0.10f),
+                                            topLeft = Offset(inset + 2.dp.toPx(), inset + 2.dp.toPx()),
+                                            size = Size(rectSize.width - 4.dp.toPx(), rectSize.height - 4.dp.toPx()),
                                             cornerRadius = corner,
-                                            style = Stroke(width = 6.dp.toPx())
+                                            style = Stroke(width = (3f + glow * 3f).dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = softPink.copy(alpha = 0.52f + energy * 0.35f),
+                                            color = softPink.copy(alpha = if (active) 0.68f + glow * 0.28f else 0.48f),
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
-                                            style = Stroke(width = 1.8.dp.toPx())
+                                            style = Stroke(width = (1.8f + glow * 1.2f).dp.toPx())
                                         )
                                         // 32 beat-reactive light segments travel around the artwork edge.
                                         val sideLength = size.width - inset * 2f
