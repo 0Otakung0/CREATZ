@@ -106,4 +106,32 @@ class CoalescingSaverTest {
         assertTrue(tasks.isEmpty())
     }
 
+    @Test fun concurrentSubmitDuringRejectedSchedulingIsNotStranded() {
+        val tasks = ArrayDeque<Runnable>()
+        lateinit var saver: CoalescingSaver<String>
+        var firstAttempt = true
+        val executor = Executor { command ->
+            if (firstAttempt) {
+                firstAttempt = false
+                saver.submit("newest")
+                throw RejectedExecutionException("temporary rejection")
+            }
+            tasks.addLast(command)
+        }
+        val saved = mutableListOf<String>()
+        val errors = mutableListOf<Exception>()
+        saver = CoalescingSaver(
+            executor = executor,
+            persist = { saved.add(it) },
+            onError = { errors.add(it) }
+        )
+
+        saver.submit("initial")
+
+        assertEquals(1, errors.size)
+        assertEquals(1, tasks.size)
+        tasks.removeFirst().run()
+        assertEquals(listOf("newest"), saved)
+    }
+
 }
