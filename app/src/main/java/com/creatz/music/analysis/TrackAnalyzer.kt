@@ -13,7 +13,7 @@ import java.util.Locale
 class TrackAnalyzer(private val rate: Int, private val low: Double = 50.0, private val high: Double = 220.0) {
 
     init {
-        require(rate > 0) { "Analysis sample rate must be positive." }
+        require(rate >= 8000) { "Analysis sample rate must be at least 8 kHz." }
         require(low.isFinite() && high.isFinite() && low > 0.0 && low < high) {
             "Tempo range must contain two finite positive bounds in ascending order."
         }
@@ -38,6 +38,7 @@ class TrackAnalyzer(private val rate: Int, private val low: Double = 50.0, priva
 
     /** Feed 16-bit PCM mono samples, in order, as they are decoded. */
     fun feed(pcm: ShortArray, count: Int) {
+        require(count in 0..pcm.size) { "Sample count must fit the supplied PCM buffer." }
         var pos = 0
         while (pos < count) {
             // Stop at each estimate point, so estimates land at the same place however the file is chunked.
