@@ -2128,7 +2128,7 @@ private fun CREATZMainContent(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(if (isLowRamDevice) 12.dp else 18.dp)) {
+                                    Canvas(Modifier.matchParentSize().blur(if (isLowRamDevice) 3.dp else 5.dp)) {
                                         // Read the frame tick in the draw scope so Compose invalidates this Canvas
                                         // as the smoothed FFT bands change; the backing FloatArray is not snapshot state.
                                         val active = visualizerFrame >= 0 && playingUri != null && playingUri == selectedPlayerUri
@@ -2144,38 +2144,72 @@ private fun CREATZMainContent(
                                         val averageEnergy = if (active) totalEnergy / visualizerBars.size else 0f
                                         val energy = (averageEnergy * 1.8f + peakEnergy * 0.42f)
                                             .coerceIn(0f, 1f)
-                                        val inset = 12.dp.toPx()
-                                        val bounds = Offset(inset, inset)
+                                        val inset = 19.dp.toPx()
                                         val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
                                         val haloBrush = Brush.sweepGradient(listOf(
-                                            accent.copy(alpha = 0.22f + energy * 0.52f),
-                                            violet.copy(alpha = 0.20f + energy * 0.48f),
-                                            Color(0xFFFF8AB5).copy(alpha = 0.24f + energy * 0.52f),
-                                            Color(0xFF9C8BFF).copy(alpha = 0.20f + energy * 0.48f),
-                                            accent.copy(alpha = 0.18f + energy * 0.42f)
+                                            accent.copy(alpha = 0.12f + energy * 0.32f),
+                                            violet.copy(alpha = 0.11f + energy * 0.30f),
+                                            Color(0xFFFF8AB5).copy(alpha = 0.14f + energy * 0.34f),
+                                            Color(0xFF9C8BFF).copy(alpha = 0.11f + energy * 0.30f),
+                                            accent.copy(alpha = 0.12f + energy * 0.32f)
                                         ))
                                         drawRoundRect(
                                             brush = haloBrush,
-                                            topLeft = bounds,
+                                            topLeft = Offset(inset, inset),
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (26f + energy * 14f).dp.toPx())
+                                            style = Stroke(width = 2.dp.toPx())
                                         )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (14f + energy * 10f).dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            brush = haloBrush,
-                                            topLeft = bounds,
-                                            size = haloSize,
-                                            cornerRadius = radius,
-                                            style = Stroke(width = (4f + energy * 5f).dp.toPx())
-                                        )
+
+                                        // Thirty-two frequency bars form a four-sided frame around the artwork.
+                                        // Individual bands remain visible instead of collapsing into one average glow.
+                                        val barWidth = 3.5.dp.toPx()
+                                        val baseLength = 2.dp.toPx()
+                                        val maxExtension = 17.dp.toPx()
+                                        val cornerSafe = 25.dp.toPx()
+                                        val horizontalSpan = (size.width - cornerSafe * 2f).coerceAtLeast(1f)
+                                        val verticalSpan = (size.height - cornerSafe * 2f).coerceAtLeast(1f)
+                                        for (index in 0 until 8) {
+                                            val bandIndex = index * 4
+                                            val topValue = if (active) visualizerBars[bandIndex].coerceIn(0f, 1f) else 0f
+                                            val rightValue = if (active) visualizerBars[bandIndex + 1].coerceIn(0f, 1f) else 0f
+                                            val bottomValue = if (active) visualizerBars[bandIndex + 2].coerceIn(0f, 1f) else 0f
+                                            val leftValue = if (active) visualizerBars[bandIndex + 3].coerceIn(0f, 1f) else 0f
+                                            val fraction = (index + 0.5f) / 8f
+                                            val x = cornerSafe + horizontalSpan * fraction
+                                            val y = cornerSafe + verticalSpan * fraction
+                                            val topLength = baseLength + maxExtension * topValue
+                                            val rightLength = baseLength + maxExtension * rightValue
+                                            val bottomLength = baseLength + maxExtension * bottomValue
+                                            val leftLength = baseLength + maxExtension * leftValue
+                                            val color = if (index % 2 == 0) accent else Color(0xFFB69CFF)
+
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + topValue * 0.58f),
+                                                topLeft = Offset(x - barWidth / 2f, inset - topLength),
+                                                size = Size(barWidth, topLength + 2.dp.toPx()),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + rightValue * 0.58f),
+                                                topLeft = Offset(size.width - inset - 2.dp.toPx(), y - barWidth / 2f),
+                                                size = Size(rightLength + 2.dp.toPx(), barWidth),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + bottomValue * 0.58f),
+                                                topLeft = Offset(x - barWidth / 2f, size.height - inset - 2.dp.toPx()),
+                                                size = Size(barWidth, bottomLength + 2.dp.toPx()),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                            drawRoundRect(
+                                                color = color.copy(alpha = 0.42f + leftValue * 0.58f),
+                                                topLeft = Offset(inset - leftLength, y - barWidth / 2f),
+                                                size = Size(leftLength + 2.dp.toPx(), barWidth),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth)
+                                            )
+                                        }
                                     }
                                     if (current.first.coverUri.isNotBlank()) {
                                         CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(12.dp), RoundedCornerShape(26.dp))
