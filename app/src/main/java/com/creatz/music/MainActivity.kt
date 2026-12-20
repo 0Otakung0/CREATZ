@@ -190,14 +190,19 @@ class MainActivity : ComponentActivity() {
         incomingAudioUri = extractAudioUri(intent)
     }
 
+    @Suppress("DEPRECATION")
     private fun extractAudioUri(source: Intent?): Uri? {
         if (source == null) return null
+        val clipUri = source.clipData
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.uri
         return when (source.action) {
-            Intent.ACTION_VIEW -> source.data
-            Intent.ACTION_SEND -> {
-                @Suppress("DEPRECATION")
-                source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-            }
+            Intent.ACTION_VIEW -> source.data ?: clipUri
+            Intent.ACTION_SEND -> clipUri
+                ?: source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            Intent.ACTION_SEND_MULTIPLE -> clipUri
+                ?: source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.firstOrNull()
             else -> null
         }
     }
