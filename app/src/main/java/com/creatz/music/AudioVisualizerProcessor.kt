@@ -13,7 +13,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
-import kotlin.math.sqrt
 
 /** Immutable frequency-band snapshots consumed by the artwork glow. */
 internal object AudioVisualizerState {
