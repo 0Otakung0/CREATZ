@@ -2,6 +2,7 @@ package com.creatz.music
 
 import android.content.Context
 import android.media.MediaCodec
+import android.media.AudioFormat
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -66,6 +67,7 @@ object AudioAnalyzer {
                 var inputDone = false; var outputDone = false
                 var sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
                 val resampler = StreamingResampler(TARGET_RATE)
                 var monoBuffer = FloatArray(0)
                 while (!outputDone) {
@@ -88,6 +90,7 @@ object AudioAnalyzer {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             sourceRate = codec.outputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = codec.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            pcmEncoding = codec.outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (out >= 0) {
@@ -96,15 +99,31 @@ object AudioAnalyzer {
                                 output.position(info.offset); output.limit(info.offset + info.size)
                                 val buffer = output.slice().order(ByteOrder.LITTLE_ENDIAN)
                                 require(sourceRate > 0 && channels > 0) { "Invalid decoded audio format." }
-                                val frameCount = info.size / (2 * channels)
+                                val bytesPerSample = when (pcmEncoding) {
+                                    AudioFormat.ENCODING_PCM_16BIT -> 2
+                                    AudioFormat.ENCODING_PCM_FLOAT -> 4
+                                    else -> error("Unsupported decoded PCM encoding: $pcmEncoding")
+                                }
+                                val bytesPerFrame = bytesPerSample * channels
+                                require(info.size % bytesPerFrame == 0) {
+                                    "Decoded audio contains an incomplete PCM frame."
+                                }
+                                val frameCount = info.size / bytesPerFrame
                                 val capacity = ((frameCount.toLong() * TARGET_RATE + sourceRate - 1) / sourceRate + 1)
                                     .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                 if (monoBuffer.size < capacity) monoBuffer = FloatArray(capacity)
                                 val mono = monoBuffer
                                 var written = 0
-                                while (buffer.remaining() >= 2 * channels) {
+                                while (buffer.remaining() >= bytesPerFrame) {
                                     var sum = 0f
-                                    repeat(channels) { sum += buffer.short.toFloat() / 32768f }
+                                    repeat(channels) {
+                                        val sample = when (pcmEncoding) {
+                                            AudioFormat.ENCODING_PCM_16BIT -> buffer.short / 32768f
+                                            AudioFormat.ENCODING_PCM_FLOAT -> buffer.float
+                                            else -> error("Unsupported decoded PCM encoding: $pcmEncoding")
+                                        }
+                                        sum += sample.takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+                                    }
                                     resampler.push(sum / channels, sourceRate) { sample ->
                                         mono[written++] = sample
                                     }
