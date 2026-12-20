@@ -935,6 +935,7 @@ private fun CREATZMainContent(
             backupExecutor.execute {
                 val extracted = mutableMapOf<String, String>()
                 val createdFiles = mutableListOf<File>()
+                val retainedFiles = mutableSetOf<String>()
                 var restoreCommitted = false
                 try {
                     val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
@@ -998,7 +999,10 @@ private fun CREATZMainContent(
                     for (i in 0 until restoredProjects.length()) {
                         val projectObject = restoredProjects.getJSONObject(i)
                         val coverPath = projectObject.optString("coverBackupPath")
-                        extracted[coverPath]?.let { projectObject.put("coverUri", Uri.fromFile(File(it)).toString()) }
+                        extracted[coverPath]?.let {
+                            retainedFiles += it
+                            projectObject.put("coverUri", Uri.fromFile(File(it)).toString())
+                        }
                         projectObject.remove("coverBackupPath")
                         val songs = projectObject.optJSONArray("songs") ?: JSONArray()
                         for (j in 0 until songs.length()) {
@@ -1009,6 +1013,7 @@ private fun CREATZMainContent(
                                 val audioPath = demo.optString("backupPath")
                                 val restoredFile = extracted[audioPath]
                                 if (restoredFile != null) {
+                                    retainedFiles += restoredFile
                                     demo.put("uri", Uri.fromFile(File(restoredFile)).toString())
                                     demo.remove("backupPath")
                                     validDemos.put(demo)
@@ -1025,7 +1030,6 @@ private fun CREATZMainContent(
                     // Restored media lives in dedicated directories. Once the new library is
                     // committed, remove old restore files and duplicate ZIP entries that are
                     // not referenced by the newly restored projects.
-                    val retainedFiles = extracted.values.toSet()
                     listOf(audioDirectory, imageDirectory).forEach { directory ->
                         runCatching {
                             directory.listFiles()?.forEach { file ->
