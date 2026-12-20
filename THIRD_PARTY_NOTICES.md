@@ -6,6 +6,12 @@ CREATZ uses [Coil](https://github.com/coil-kt/coil) for asynchronous image loadi
 
 Copyright (c) Coil contributors. Coil is distributed under the Apache License 2.0. The license text is available at https://github.com/coil-kt/coil/blob/main/LICENSE.
 
+## mp3agic
+
+CREATZ uses [mp3agic](https://github.com/mpatric/mp3agic) 0.9.1 for reading and writing MP3 ID3 tags.
+
+Copyright (c) 2006-2017 Michael Patricios. mp3agic is distributed under the MIT License; see the upstream repository's `mit-license.txt`.
+
 ## BeatSense
 
 CREATZ incorporates adapted Kotlin DSP source from [BeatSense](https://github.com/heditrigui/beatsense): FFT, tempo detection, key detection and whole-track analysis.
