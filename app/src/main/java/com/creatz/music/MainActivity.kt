@@ -360,6 +360,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
     val analysisStates = remember { mutableStateMapOf<String, String>() }
     var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
+    // Player.Listener is keyed by the controller, so read the latest dialog selection.
+    val currentSelectedPlayerUri by rememberUpdatedState(selectedPlayerUri)
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
@@ -528,7 +530,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     activeDemoUri = currentUri
                     // A queue transition can happen without an isPlaying change callback.
                     // Keep the open player dialog and its artwork on the newly active item.
-                    if (selectedPlayerUri != null) selectedPlayerUri = currentUri
+                    if (currentSelectedPlayerUri != null) selectedPlayerUri = currentUri
                     playingUri = if (controller.isPlaying) currentUri else null
                 }
 
