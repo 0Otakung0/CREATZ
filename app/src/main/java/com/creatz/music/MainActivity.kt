@@ -200,6 +200,11 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
     return arr.toString()
 }
 
+internal fun normalizeSessionPage(savedPage: Int): Int = when (savedPage) {
+    0, 1, 2, 4 -> savedPage
+    else -> 0
+}
+
 class MainActivity : ComponentActivity() {
     private var incomingAudioUris by mutableStateOf<List<Uri>>(emptyList())
 
@@ -362,7 +367,7 @@ private fun CREATZMainContent(
     var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
     var shuffleEnabled by remember { mutableStateOf(prefs.getBoolean("setting_shuffle", false)) }
     var page by remember {
-        mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 3))
+        mutableIntStateOf(normalizeSessionPage(prefs.getInt("session_page", 0)))
     }
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
