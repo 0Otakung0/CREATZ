@@ -1215,6 +1215,9 @@ private fun CREATZMainContent(
                 }
             }
         } else {
+            // CreateDocument returns null when the user cancels the Save As sheet.
+            // Release the busy state so the editor remains usable and can be retried.
+            metadataBusy = false
             tempFile?.delete()
             pendingMetadataFile = null
             pendingMetadataUri = null
