@@ -21,8 +21,9 @@ object AudioAnalyzer {
 
     fun analyze(context: Context, uri: Uri): AudioAnalysisResult {
         val analyzer = TrackAnalyzer(TARGET_RATE)
+        var pcm = ShortArray(0)
         val decoded = decodeMono(context, uri) { samples, count ->
-            val pcm = ShortArray(count)
+            if (pcm.size < count) pcm = ShortArray(count)
             for (i in 0 until count) pcm[i] = (samples[i] * 32767f).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
             analyzer.feed(pcm, count)
@@ -66,6 +67,7 @@ object AudioAnalyzer {
                 var sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 val resampler = StreamingResampler(TARGET_RATE)
+                var monoBuffer = FloatArray(0)
                 while (!outputDone) {
                     if (!inputDone) {
                         val inputIndex = codec.dequeueInputBuffer(10000)
@@ -97,7 +99,8 @@ object AudioAnalyzer {
                                 val frameCount = info.size / (2 * channels)
                                 val capacity = ((frameCount.toLong() * TARGET_RATE + sourceRate - 1) / sourceRate + 1)
                                     .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                                val mono = FloatArray(capacity)
+                                if (monoBuffer.size < capacity) monoBuffer = FloatArray(capacity)
+                                val mono = monoBuffer
                                 var written = 0
                                 while (buffer.remaining() >= 2 * channels) {
                                     var sum = 0f
