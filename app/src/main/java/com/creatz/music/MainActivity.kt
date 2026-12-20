@@ -1052,6 +1052,9 @@ private fun CREATZMainContent(
                         page = 0
                         compareA = null
                         compareB = null
+                        selectedPlayerUri = null
+                        showLyricsScreen = false
+                        showQueueScreen = false
                         stopPlayback()
                         backupBusy = false
                         backupMessage = "Restore complete. ${projects.size} release(s) recovered."
