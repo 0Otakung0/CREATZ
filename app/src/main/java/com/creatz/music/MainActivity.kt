@@ -1989,7 +1989,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         // Soft, continuous spectral halo instead of hard segmented rails.
                                         val frame = visualizerFrame
                                         val active = playingUri != null && playingUri == selectedPlayerUri
-                                        val energy = if (active) visualizerBars.average().coerceIn(0f, 1f) else 0f
+                                        val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
                                         val inset = 8.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val corner = androidx.compose.ui.geometry.CornerRadius(27.dp.toPx())
