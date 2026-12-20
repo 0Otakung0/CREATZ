@@ -2176,7 +2176,7 @@ private fun CREATZMainContent(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val canGoPrevious = if (currentIndex >= 0) {
+                                val canGoPrevious = if (currentIndex >= 0 && !shuffleEnabled) {
                                     currentIndex > 0
                                 } else {
                                     val controller = player
@@ -2212,7 +2212,7 @@ private fun CREATZMainContent(
                                         tint = Color.White
                                     )
                                 }
-                                val canGoNext = if (currentIndex >= 0) {
+                                val canGoNext = if (currentIndex >= 0 && !shuffleEnabled) {
                                     currentIndex < allDemos.lastIndex
                                 } else {
                                     val controller = player
