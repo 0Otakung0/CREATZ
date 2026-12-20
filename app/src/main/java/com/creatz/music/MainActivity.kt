@@ -2062,12 +2062,16 @@ private fun CREATZMainContent(
                         // Compose Dialog windows are normally centered inside the app's
                         // content frame. Force the player window to start at screen origin
                         // so no strip of the Home screen remains above the player.
-                        it.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+                        it.addFlags(
+                            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        )
                         it.attributes = it.attributes.apply {
                             gravity = android.view.Gravity.TOP or android.view.Gravity.START
                             x = 0
                             y = 0
                         }
+                        it.decorView.setPadding(0, 0, 0, 0)
                         it.setLayout(
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                             android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -2141,7 +2145,9 @@ private fun CREATZMainContent(
                                             }
                                         }
                                         val averageEnergy = if (active) totalEnergy / visualizerBars.size else 0f
-                                        val energy = (averageEnergy * 1.8f + peakEnergy * 0.42f)
+                                        // Increase the visible reaction to quieter sections while keeping
+                                        // peaks controlled, so the artwork halo follows the music more clearly.
+                                        val energy = (averageEnergy * 2.8f + peakEnergy * 0.72f)
                                             .coerceIn(0f, 1f)
                                         val inset = 12.dp.toPx()
                                         val bounds = Offset(inset, inset)
