@@ -205,6 +205,16 @@ internal fun normalizeSessionPage(savedPage: Int): Int = when (savedPage) {
     else -> 0
 }
 
+internal fun normalizeProjectSelection(savedIndex: Int, projectCount: Int): Int =
+    savedIndex.takeIf { it in 0 until projectCount } ?: -1
+
+internal fun normalizeTrackSelection(savedIndex: Int, projects: List<Project>, projectIndex: Int): Int =
+    if (projectIndex in projects.indices) {
+        savedIndex.takeIf { it in projects[projectIndex].songs.indices } ?: -1
+    } else {
+        -1
+    }
+
 class MainActivity : ComponentActivity() {
     private var incomingAudioUris by mutableStateOf<List<Uri>>(emptyList())
 
@@ -387,8 +397,20 @@ private fun CREATZMainContent(
     }
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
-    var opened by remember { mutableIntStateOf(prefs.getInt("session_opened_project", -1)) }
-    var selectedTrack by remember { mutableIntStateOf(prefs.getInt("session_selected_track", -1)) }
+    var opened by remember {
+        mutableIntStateOf(normalizeProjectSelection(prefs.getInt("session_opened_project", -1), projects.size))
+    }
+    var selectedTrack by remember {
+        mutableIntStateOf(normalizeTrackSelection(prefs.getInt("session_selected_track", -1), projects, opened))
+    }
+    LaunchedEffect(projects) {
+        if (opened !in projects.indices) {
+            opened = -1
+            selectedTrack = -1
+        } else if (selectedTrack !in projects[opened].songs.indices) {
+            selectedTrack = -1
+        }
+    }
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
     }
