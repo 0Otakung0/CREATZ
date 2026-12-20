@@ -1077,7 +1077,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
         Scaffold(
             containerColor = bg,
             bottomBar = {
-                Column {
+                Column(Modifier.navigationBarsPadding()) {
                     val activeDemo = projects.asSequence().flatMap { project ->
                         project.songs.asSequence().flatMap { song ->
                             song.demos.asSequence().map { demo -> Triple(project, song, demo) }
