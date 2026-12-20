@@ -65,8 +65,8 @@ object LyricsParser {
                 emptyList()
             } else {
                 val lyric = rawLine.substring(matches.last().range.last + 1).trim()
-                matches.flatMap { match ->
-                    val minutes = match.groupValues[1].toLongOrNull() ?: return@flatMap emptyList()
+                matches.mapNotNull { match ->
+                    val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
                     val seconds = match.groupValues[2].toLongOrNull() ?: return@flatMap emptyList()
                     if (seconds !in 0L..59L) return@flatMap emptyList()
                     val fraction = match.groupValues[3]
@@ -82,7 +82,7 @@ object LyricsParser {
                             millis
                         )
                     }.getOrNull() ?: return@flatMap emptyList()
-                    listOf(LyricLine(timestamp, lyric))
+                    LyricLine(timestamp, lyric)
                 }
             }
         }.sortedBy { it.startMs ?: Long.MAX_VALUE }.toList()
