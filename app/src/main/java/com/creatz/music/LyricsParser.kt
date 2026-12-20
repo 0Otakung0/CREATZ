@@ -58,7 +58,7 @@ object LyricsParser {
     }
 
     private fun parseLrc(content: String): List<LyricLine> {
-        val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+        val timestamp = Regex("""\[(\d+):(\d{2})(?:[.:](\d{1,3}))?]""")
         return content.lineSequence().flatMap { rawLine ->
             val matches = timestamp.findAll(rawLine).toList()
             if (matches.isEmpty()) {
@@ -95,7 +95,6 @@ object LyricsParser {
         val lines = mutableListOf<LyricLine>()
         var inParagraph = false
         var paragraphStart: Long? = null
-        var paragraphEnd: Long? = null
         var paragraphText = StringBuilder()
 
         fun attribute(localName: String): String? {
@@ -116,10 +115,6 @@ object LyricsParser {
                     if (tagName.equals("p", ignoreCase = true)) {
                         inParagraph = true
                         paragraphStart = parseTtmlTime(attribute("begin"))
-                        paragraphEnd = parseTtmlTime(attribute("end"))
-                            ?: parseTtmlTime(attribute("dur"))?.let { duration ->
-                                paragraphStart?.plus(duration)
-                            }
                         paragraphText = StringBuilder()
                     }
                 }
@@ -134,7 +129,6 @@ object LyricsParser {
                         if (text.isNotBlank()) lines += LyricLine(paragraphStart, text)
                         inParagraph = false
                         paragraphStart = null
-                        paragraphEnd = null
                     }
                 }
             }
@@ -170,7 +164,8 @@ object LyricsParser {
         val offset = Regex("""(\d+(?:\.\d+)?)(ms|s)""", RegexOption.IGNORE_CASE).matchEntire(input)
             ?: return null
         val amount = offset.groupValues[1].toDoubleOrNull() ?: return null
-        return (if (offset.groupValues[2].equals("ms", true)) amount else amount * 1000.0)
-            .toLong().coerceAtLeast(0L)
+        val milliseconds = if (offset.groupValues[2].equals("ms", true)) amount else amount * 1000.0
+        if (!milliseconds.isFinite() || milliseconds > Long.MAX_VALUE.toDouble()) return null
+        return milliseconds.toLong().coerceAtLeast(0L)
     }
 }
