@@ -10,7 +10,7 @@ import java.util.Locale
  * the track's tempo is the median of the confident ones, and the whole list is the tempo
  * curve. The [KeyDetector] listens to the whole file with no forgetting.
  */
-class TrackAnalyzer(private val rate: Int, private val low: Double = 80.0, private val high: Double = 160.0) {
+class TrackAnalyzer(private val rate: Int, private val low: Double = 50.0, private val high: Double = 220.0) {
 
     data class Point(val timeSec: Double, val bpm: Double, val confidence: Double)
 
