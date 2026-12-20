@@ -365,7 +365,7 @@ private fun CREATZMainContent(
     var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
     var shuffleEnabled by remember { mutableStateOf(prefs.getBoolean("setting_shuffle", false)) }
     var page by remember {
-        mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 3))
+        mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 4))
     }
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
