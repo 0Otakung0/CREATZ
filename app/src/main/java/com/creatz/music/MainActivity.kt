@@ -2314,28 +2314,41 @@ private fun SettingPreference(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .background(card, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, glassBorder),
+        shadowElevation = 6.dp
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, color = muted, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp))
+        Row(
+            Modifier.background(glassFill).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, color = warmWhite, fontWeight = FontWeight.SemiBold)
+                Text(description, color = muted, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
 private fun PlayerInfoTile(modifier: Modifier, label: String, value: String) {
-    Column(
-        modifier.background(card, RoundedCornerShape(16.dp)).padding(16.dp)
+    Surface(
+        modifier,
+        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, glassBorder),
+        shadowElevation = 6.dp
     ) {
-        Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        Text(value, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        Column(Modifier.background(glassFill).padding(16.dp)) {
+            Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Text(value, color = warmWhite, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        }
     }
 }
 
@@ -2346,19 +2359,24 @@ private fun Heading(text: String) {
 
 @Composable
 private fun Placeholder(title: String, body: String) {
-    Column(
-        Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).padding(18.dp)
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp),
+        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, glassBorder),
+        shadowElevation = 6.dp
     ) {
-        Text(title, fontWeight = FontWeight.SemiBold)
-        Text(body, color = muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+        Column(Modifier.background(glassFill).padding(18.dp)) {
+            Text(title, color = warmWhite, fontWeight = FontWeight.SemiBold)
+            Text(body, color = muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+        }
     }
 }
 
 @Composable
 private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)),
+        modifier.background(Brush.linearGradient(listOf(Color(0xFF3A2A6E), Color(0xFFFF5C93))), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center
     ) {
         if (uri.isNotBlank()) {
@@ -2376,17 +2394,26 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).clickable { onClick() }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        Modifier.fillMaxWidth().padding(bottom = 14.dp).clickable { onClick() },
+        color = Color.Transparent,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, glassBorder),
+        shadowElevation = 7.dp
     ) {
-        CoverArt(p.coverUri, Modifier.size(62.dp))
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(p.name, fontWeight = FontWeight.SemiBold)
-            val totalDemos = p.songs.sumOf { it.demos.size }
-            Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
-            Text("Stage · ${p.stage}", color = accent, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+        Row(
+            Modifier.background(glassFill).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CoverArt(p.coverUri, Modifier.size(62.dp).clip(RoundedCornerShape(16.dp)))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(p.name, color = warmWhite, fontWeight = FontWeight.SemiBold)
+                val totalDemos = p.songs.sumOf { it.demos.size }
+                Text("${p.kind.uppercase()}  •  ${p.genre}  •  ${p.songs.size} ${if (p.kind == "Single") "track" else "tracks"}  •  $totalDemos demos",
+                    color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 5.dp))
+                Text("Stage · ${p.stage}", color = softPink, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = muted)
         }
     }
 }
