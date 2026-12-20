@@ -736,13 +736,15 @@ private fun CREATZMainContent(
     }
 
     fun startAnalysis(uri: String, showDialog: Boolean = true) {
-        if (analysisStates[uri] == "Analyzing…") return
         if (showDialog) {
             analyzingUri = uri
             analysisBusy = true
-            analysisResult = null
+            analysisResult = analysisResults[uri]
             analysisError = null
         }
+        // A manual request can arrive while auto-analysis is already queued or running.
+        // Open the existing task's result dialog instead of silently ignoring the tap.
+        if (analysisStates[uri] == "Analyzing…") return
         analysisStates[uri] = "Analyzing…"
         analysisResults.remove(uri)
         analysisExecutor.execute {
@@ -782,6 +784,20 @@ private fun CREATZMainContent(
                     metadataError = it.message ?: "Could not read MP3 metadata."
                 }
             }
+        }
+    }
+
+    LaunchedEffect(analyzingUri) {
+        val uri = analyzingUri ?: return@LaunchedEffect
+        while (analysisStates[uri] == "Analyzing…") delay(100)
+        if (analyzingUri == uri) {
+            analysisResults[uri]?.let {
+                analysisResult = it
+                analysisError = null
+            } ?: run {
+                analysisError = analysisStates[uri] ?: "Could not analyze this audio file."
+            }
+            analysisBusy = false
         }
     }
 
