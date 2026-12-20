@@ -319,14 +319,14 @@ private fun CREATZMainContent(
     isDarkMode: Boolean,
     onDarkModeChange: (Boolean) -> Unit
 ) {
-    // Keep glass surfaces theme-aware: the previous global white glass brush leaked
-    // bright horizontal patches into cards and behind labels in Dark Mode.
+    // A single theme-aware palette is shared by every screen and bottom control.
+    val bg = if (isDarkMode) Color(0xFF101014) else Color(0xFFF7F7F9)
+    val card = if (isDarkMode) Color(0xFF1C1922) else Color.White
+    val muted = if (isDarkMode) Color(0xFFBEB8C5) else Color(0xFF77777F)
+    val warmWhite = if (isDarkMode) Color(0xFFF5F3F7) else Color(0xFF111114)
     val glassFill = remember(isDarkMode) {
-        if (isDarkMode) {
-            Brush.linearGradient(listOf(Color(0xCC292431), Color(0xB31B1822)))
-        } else {
-            Brush.linearGradient(listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.72f)))
-        }
+        if (isDarkMode) Brush.linearGradient(listOf(Color(0xCC292431), Color(0xB31B1822)))
+        else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.72f)))
     }
     val glassBorder = if (isDarkMode) Color.White.copy(alpha = 0.12f) else Color(0x14000000)
     val ctx = LocalContext.current
@@ -1132,13 +1132,7 @@ private fun CREATZMainContent(
         }
     }
 
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            background = bg, surface = card, primary = accent,
-            onBackground = warmWhite, onSurface = warmWhite, secondary = muted
-        )
-    ) {
-        Scaffold(
+    Scaffold(
             containerColor = bg,
             bottomBar = {
                 Column(Modifier.navigationBarsPadding()) {
@@ -1165,7 +1159,7 @@ private fun CREATZMainContent(
                     if (activeDemo != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = Color(0xEFFFFFFF),
+                            color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF),
                             shape = RoundedCornerShape(30.dp),
                             border = BorderStroke(1.dp, glassBorder),
                             tonalElevation = 0.dp,
@@ -1217,13 +1211,13 @@ private fun CREATZMainContent(
                                     progress = { if (playerDuration > 0) (playerPosition.toFloat() / playerDuration).coerceIn(0f, 1f) else 0f },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
                                     color = accent,
-                                    trackColor = Color(0xFFE5E5EA)
+                                    trackColor = if (isDarkMode) Color(0xFF45404D) else Color(0xFFE5E5EA)
                                 )
                             }
                         }
                     }
                     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = Color(0xEFFFFFFF), shape = RoundedCornerShape(34.dp),
+                        color = if (isDarkMode) Color(0xE6221F29) else Color(0xEFFFFFFF), shape = RoundedCornerShape(34.dp),
                         border = BorderStroke(1.dp, glassBorder), shadowElevation = 14.dp) {
                         Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f))))
                             .padding(horizontal = 7.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -1265,7 +1259,7 @@ private fun CREATZMainContent(
                         Text("Home", color = warmWhite, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.headlineSmall)
                         Text("Your music space", color = muted, style = MaterialTheme.typography.labelMedium)
                     }
-                    Box(Modifier.size(40.dp).background(Color(0xFFE8E8ED), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Text("XO", color = warmWhite, fontWeight = FontWeight.ExtraBold) }
+                    Box(Modifier.size(40.dp).background(if (isDarkMode) Color(0xFF302B38) else Color(0xFFE8E8ED), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Text("XO", color = warmWhite, fontWeight = FontWeight.ExtraBold) }
                 }
                 when (page) {
                     0 -> {
@@ -2515,7 +2509,6 @@ private fun CREATZMainContent(
                 dismissButton = { TextButton(onClick = { showDialog = false }) { Text("Cancel") } }
             )
         }
-    }
 }
 
 }
