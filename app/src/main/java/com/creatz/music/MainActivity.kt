@@ -1676,9 +1676,9 @@ private fun CREATZMainContent() {
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (current.first.coverUri.isNotBlank()) {
-                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize())
+                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize().padding(8.dp))
                                     } else {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
                                             Text("CREATZ", color = Color(0xFFE3B6C9), fontWeight = FontWeight.Bold,
                                                 style = MaterialTheme.typography.labelLarge)
@@ -1687,7 +1687,7 @@ private fun CREATZMainContent() {
                                     Canvas(Modifier.matchParentSize()) {
                                         val active = playingUri == selectedPlayerUri
                                         val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
-                                        val inset = 5.dp.toPx()
+                                        val inset = 8.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val corner = androidx.compose.ui.geometry.CornerRadius(25.dp.toPx())
                                         // Layered translucent strokes create a soft neon aura without
