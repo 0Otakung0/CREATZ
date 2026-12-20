@@ -2080,7 +2080,7 @@ private fun CREATZMainContent(
                                                 style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-
+                            }
                             }
                             Spacer(Modifier.height(27.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
