@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1942,13 +1943,17 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     shape = RoundedCornerShape(30.dp),
                     color = Color(0xFF111019)
                 ) {
-                    Column(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(listOf(Color(0xFF302638), Color(0xFF17141E), Color(0xFF100F18)))
-                        ).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 25.dp, vertical = 17.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
+                        current?.first?.coverUri?.takeIf { it.isNotBlank() }?.let { artworkUri ->
+                            CoverArt(artworkUri, Modifier.fillMaxSize().blur(42.dp))
+                        }
+                        Column(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color(0xD9302638), Color(0xD917141E), Color(0xE0100F18)))
+                            ).verticalScroll(rememberScrollState())
+                                .padding(horizontal = 25.dp, vertical = 17.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { selectedPlayerUri = null }) {
                                 Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = Color.White)
@@ -2219,6 +2224,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             Text("This demo is no longer available.", color = muted)
                         }
                         Spacer(Modifier.height(18.dp))
+                        }
                     }
                 }
             }
