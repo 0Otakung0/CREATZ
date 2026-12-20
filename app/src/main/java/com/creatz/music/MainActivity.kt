@@ -2836,6 +2836,7 @@ private fun ArtworkCropDialog(
     var pan by remember(bitmap) { mutableStateOf(Offset.Zero) }
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val cropPixels = with(density) { 300.dp.toPx() }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -2845,34 +2846,36 @@ private fun ArtworkCropDialog(
         ) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Crop album artwork", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Drag the image to reposition it, then adjust the zoom.",
+                Text("Drag to reposition the image and adjust the zoom.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 6.dp, bottom = 16.dp))
-                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val side = maxWidth
-                    Canvas(
-                        Modifier.size(side).clip(RoundedCornerShape(14.dp))
-                            .pointerInput(bitmap, zoom) {
-                                detectDragGestures { change, drag ->
-                                    change.consume()
-                                    pan = Offset(pan.x + drag.x, pan.y + drag.y)
-                                }
+                Canvas(
+                    Modifier.size(300.dp).clip(RoundedCornerShape(14.dp))
+                        .pointerInput(bitmap, zoom) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                pan = Offset(pan.x + drag.x, pan.y + drag.y)
                             }
-                    ) {
-                        val baseScale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
-                        val scale = baseScale * zoom
-                        val width = bitmap.width * scale
-                        val height = bitmap.height * scale
-                        val left = (size.width - width) / 2f + pan.x
-                        val top = (size.height - height) / 2f + pan.y
-                        drawImage(image, dstOffset = IntOffset(left.toInt(), top.toInt()),
-                            dstSize = IntSize(width.toInt(), height.toInt()))
-                    }
-                    Canvas(Modifier.size(side)) {
-                        drawRect(Color.White.copy(alpha = 0.8f), style = Stroke(width = 1.dp.toPx()))
-                    }
-                    val cropPixels = with(density) { side.toPx() }
+                        }
+                ) {
+                    val baseScale = maxOf(size.width / bitmap.width, size.height / bitmap.height)
+                    val scale = baseScale * zoom
+                    val width = bitmap.width * scale
+                    val height = bitmap.height * scale
+                    val left = (size.width - width) / 2f + pan.x
+                    val top = (size.height - height) / 2f + pan.y
+                    drawImage(image, dstOffset = IntOffset(left.toInt(), top.toInt()),
+                        dstSize = IntSize(width.toInt(), height.toInt()))
+                    drawRect(Color.White.copy(alpha = 0.8f), style = Stroke(width = 1.dp.toPx()))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ZoomOut, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Slider(zoom, { zoom = it }, valueRange = 1f..3f, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ZoomIn, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
                     Button(onClick = {
                         val baseScale = maxOf(cropPixels / bitmap.width, cropPixels / bitmap.height)
                         val scale = baseScale * zoom
@@ -2885,16 +2888,8 @@ private fun ArtworkCropDialog(
                         val output = Bitmap.createScaledBitmap(cropped, 1024, 1024, true)
                         if (output !== cropped) cropped.recycle()
                         onCrop(output)
-                    }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                        Text("Use this crop")
-                    }
+                    }, modifier = Modifier.weight(1f)) { Text("Use this crop") }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ZoomOut, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Slider(zoom, { zoom = it }, valueRange = 1f..3f, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ZoomIn, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) { Text("Cancel") }
             }
         }
     }
