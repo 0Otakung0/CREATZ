@@ -2108,6 +2108,9 @@ private fun CREATZMainContent(
                     color = Color(0xFF111019)
                 ) {
                     Box(Modifier.fillMaxSize().drawWithContent {
+                        // Observe the animation tick in the draw phase, not composition,
+                        // so 60 Hz visualizer updates do not recompose the entire screen.
+                        @Suppress("UNUSED_VARIABLE") val frameTick = visualizerFrame
                         drawContent()
                         val edgeActive = playingUri != null && playingUri == selectedPlayerUri
                         val edgeInset = 5.dp.toPx()
