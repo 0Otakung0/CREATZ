@@ -1,6 +1,7 @@
 package com.creatz.music
 
 import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,4 +75,32 @@ class CoalescingSaverTest {
         assertEquals(listOf("new"), saved)
         assertTrue(executor.size() == 0)
     }
+    @Test fun rejectedSubmissionCanBeRecoveredByALaterSave() {
+        val tasks = ArrayDeque<Runnable>()
+        var reject = true
+        val executor = Executor { command ->
+            if (reject) throw RejectedExecutionException("executor is shutting down")
+            tasks.addLast(command)
+        }
+        val saved = mutableListOf<String>()
+        val errors = mutableListOf<Exception>()
+        val saver = CoalescingSaver<String>(
+            executor = executor,
+            persist = { saved.add(it) },
+            onError = { errors.add(it) }
+        )
+
+        saver.submit("pending")
+        assertEquals(1, errors.size)
+        assertTrue(tasks.isEmpty())
+
+        reject = false
+        saver.submit("newest")
+        assertEquals(1, tasks.size)
+        tasks.removeFirst().run()
+
+        assertEquals(listOf("newest"), saved)
+        assertTrue(tasks.isEmpty())
+    }
+
 }
