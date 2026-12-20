@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -2036,8 +2037,9 @@ private fun CREATZMainContent(
                 onDismissRequest = { selectedPlayerUri = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
             ) {
+                val playerDialogView = LocalView.current
                 SideEffect {
-                    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+                    val window = (playerDialogView.parent as? DialogWindowProvider)?.window
                     window?.let {
                         WindowCompat.setDecorFitsSystemWindows(it, false)
                         WindowInsetsControllerCompat(it, it.decorView).apply {
@@ -2378,8 +2380,9 @@ private fun CREATZMainContent(
                     onDismissRequest = { showLyricsScreen = false },
                     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
                 ) {
+                    val lyricsDialogView = LocalView.current
                     SideEffect {
-                        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+                        val window = (lyricsDialogView.parent as? DialogWindowProvider)?.window
                         window?.let {
                             WindowCompat.setDecorFitsSystemWindows(it, false)
                             WindowInsetsControllerCompat(it, it.decorView).apply {
