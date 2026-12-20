@@ -1206,7 +1206,11 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
         ) { pad ->
             Column(
                 Modifier.fillMaxSize().padding(pad)
-                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), bg, Color(0xFFF0F0F4))))
+                    .background(
+                        if (isDarkMode) Brush.verticalGradient(
+                            listOf(Color(0xFF111015), Color(0xFF191720), Color(0xFF0D0C11))
+                        ) else Brush.verticalGradient(listOf(Color(0xFFFFFFFF), bg, Color(0xFFF0F0F4)))
+                    )
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             ) {
                 Row(
@@ -2015,7 +2019,11 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         val active = playingUri != null && playingUri == selectedPlayerUri
                                         var totalEnergy = 0f
                                         if (active) for (band in visualizerBars.indices) totalEnergy += visualizerBars[band]
-                                        val energy = if (active) (totalEnergy / visualizerBars.size).coerceIn(0f, 1f) else 0f
+                                        // Reading the frame counter invalidates this draw scope on every FFT poll.
+                                        val energy = if (active) {
+                                            (totalEnergy / visualizerBars.size + (visualizerFrame % 2) * 0.001f)
+                                                .coerceIn(0f, 1f)
+                                        } else 0f
                                         val inset = 5.dp.toPx()
                                         drawRoundRect(
                                             brush = Brush.sweepGradient(listOf(
