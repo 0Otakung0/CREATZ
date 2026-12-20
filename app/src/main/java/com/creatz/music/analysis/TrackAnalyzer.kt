@@ -12,6 +12,13 @@ import java.util.Locale
  */
 class TrackAnalyzer(private val rate: Int, private val low: Double = 50.0, private val high: Double = 220.0) {
 
+    init {
+        require(rate > 0) { "Analysis sample rate must be positive." }
+        require(low.isFinite() && high.isFinite() && low > 0.0 && low < high) {
+            "Tempo range must contain two finite positive bounds in ascending order."
+        }
+    }
+
     data class Point(val timeSec: Double, val bpm: Double, val confidence: Double)
 
     data class Result(
