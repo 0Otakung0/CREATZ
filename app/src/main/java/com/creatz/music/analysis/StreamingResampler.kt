@@ -53,7 +53,7 @@ internal class StreamingResampler(private val targetRate: Int) {
             sample
         }
 
-        if (!hasPrevious) {
+        if (!hasPrevious || rateChanged) {
             previous = filtered
             hasPrevious = true
         }
