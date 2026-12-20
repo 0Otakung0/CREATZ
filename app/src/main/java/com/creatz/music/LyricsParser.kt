@@ -38,7 +38,7 @@ object LyricsParser {
         // QQ-style QRC uses [offsetMs,durationMs] at the start of each line,
         // while some exporters use the familiar LRC [mm:ss.xx] timestamp.
         // Keep both variants supported so importing one does not break the other.
-        val qrcHeader = Regex("""^\\s*\\[(\\d+)\\s*,\\s*\\d+\\](.*)$""")
+        val qrcHeader = Regex("""^\s*\[(\d+)\s*,\s*\d+\](.*)$""")
         val wordTiming = Regex("""<[^>]*>""")
         val parsed = mutableListOf<LyricLine>()
 
