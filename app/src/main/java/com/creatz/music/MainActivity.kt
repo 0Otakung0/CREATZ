@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2393,11 +2394,31 @@ private fun CREATZMainContent(
                         val window = (lyricsDialogView.parent as? DialogWindowProvider)?.window
                         window?.let {
                             WindowCompat.setDecorFitsSystemWindows(it, false)
+                            it.setLayout(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                            )
                             WindowInsetsControllerCompat(it, it.decorView).apply {
                                 hide(WindowInsetsCompat.Type.systemBars())
                                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                             }
                         }
+                    }
+                    val lyricsListState = rememberLazyListState()
+                    LaunchedEffect(showLyricsScreen, playingUri, selectedPlayerUri) {
+                        while (showLyricsScreen) {
+                            val controller = player
+                            if (controller != null && controller.currentMediaItem != null) {
+                                playerPosition = controller.currentPosition.coerceAtLeast(0L)
+                                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                playerDuration = controller.duration.coerceAtLeast(0L)
+                                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                            }
+                            delay(100)
+                        }
+                    }
+                    LaunchedEffect(activeIndex) {
+                        if (activeIndex >= 0) lyricsListState.animateScrollToItem(activeIndex)
                     }
                     Box(Modifier.fillMaxSize().background(Color(0xFF100E15))) {
                         lyricEntry.first.coverUri.takeIf { it.isNotBlank() }?.let { uri ->
@@ -2406,7 +2427,9 @@ private fun CREATZMainContent(
                         Box(Modifier.fillMaxSize().background(
                             Brush.verticalGradient(listOf(Color(0xB90D0B12), Color(0xD916111D), Color(0xF5100E15)))
                         ))
-                        Column(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 26.dp)) {
+                        Column(
+                            Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp)
+                        ) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { showLyricsScreen = false }) {
                                     Icon(Icons.Default.KeyboardArrowDown, "Back to player", tint = Color.White)
@@ -2421,69 +2444,36 @@ private fun CREATZMainContent(
                                 Spacer(Modifier.weight(1f))
                                 Spacer(Modifier.size(48.dp))
                             }
-                            Spacer(Modifier.height(28.dp))
+                            Spacer(Modifier.height(18.dp))
                             if (lines.isEmpty()) {
                                 Text(
                                     lyricEntry.second.lyrics.ifBlank { "No lyrics yet. Add lyrics from Track details." },
                                     color = Color(0xFFE3DDE7), style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
                                 )
                             } else {
-                                Column(
-                                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                                LazyColumn(
+                                    state = lyricsListState,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentPadding = PaddingValues(bottom = 28.dp),
                                     verticalArrangement = Arrangement.spacedBy(20.dp)
                                 ) {
-                                    lines.forEachIndexed { index, line ->
+                                    items(lines.size) { index ->
+                                        val line = lines[index]
                                         val active = index == activeIndex
                                         Text(
                                             line.text.ifBlank { "♪" },
                                             color = if (active) Color.White else Color(0xFFB8AFBF).copy(alpha = 0.62f),
                                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                             style = if (active) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier.fillMaxWidth().clickable(enabled = line.startMs != null) {
+                                                val timestamp = line.startMs ?: return@clickable
+                                                playerPosition = timestamp.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                                player?.seekTo(timestamp)
+                                                if (player?.isPlaying != true) player?.play()
+                                            }
                                         )
-                                    }
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                color = Color(0xA82A2430),
-                                shape = RoundedCornerShape(28.dp),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
-                            ) {
-                                Column(Modifier.padding(horizontal = 18.dp, vertical = 13.dp)) {
-                                    Slider(
-                                        value = if (playerDuration > 0) playerPosition.coerceIn(0, playerDuration).toFloat() else 0f,
-                                        onValueChange = { value ->
-                                            playerPosition = value.toInt()
-                                            runCatching { player?.seekTo(value.toLong()) }
-                                        },
-                                        valueRange = 0f..playerDuration.coerceAtLeast(1).toFloat(),
-                                        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = accent,
-                                            inactiveTrackColor = Color.White.copy(alpha = 0.28f))
-                                    )
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(lyricEntry.second.name, color = Color.White, fontWeight = FontWeight.Bold,
-                                                maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                                            Text(lyricEntry.first.name, color = Color(0xFFCEC6D2),
-                                                maxLines = 1, style = MaterialTheme.typography.labelSmall)
-                                        }
-                                        IconButton(onClick = { player?.seekToPreviousMediaItem() }) {
-                                            Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White)
-                                        }
-                                        FilledIconButton(
-                                            onClick = {
-                                                if (player?.isPlaying == true) player?.pause() else player?.play()
-                                            },
-                                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE7BFD3))
-                                        ) {
-                                            Icon(if (playingUri == selectedPlayerUri) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                "Play or pause", tint = Color(0xFF17131A))
-                                        }
-                                        IconButton(onClick = { player?.seekToNextMediaItem() }) {
-                                            Icon(Icons.Default.SkipNext, "Next", tint = Color.White)
-                                        }
                                     }
                                 }
                             }
