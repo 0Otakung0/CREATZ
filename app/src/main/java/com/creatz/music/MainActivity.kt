@@ -635,7 +635,8 @@ private fun CREATZMainContent(
         }
 
         playbackMessage = null
-        if (activeDemoUri == uri && controller.currentMediaItem != null) {
+        if (activeDemoUri == uri && controller.currentMediaItem != null &&
+            controller.playbackState != Player.STATE_IDLE) {
             if (controller.isPlaying) {
                 controller.pause()
                 playingUri = null
