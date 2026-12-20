@@ -281,6 +281,22 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
         background = bg, onBackground = warmWhite, surface = card, onSurface = warmWhite,
         surfaceVariant = Color(0xFFF0F0F3), onSurfaceVariant = muted
     )) {
+        SideEffect {
+            val window = (context as? ComponentActivity)?.window
+            if (window != null) {
+                val transparentBars = android.os.Build.VERSION.SDK_INT >= 29
+                window.statusBarColor = if (transparentBars) android.graphics.Color.TRANSPARENT
+                    else if (isDarkMode) android.graphics.Color.rgb(16, 16, 20)
+                    else android.graphics.Color.rgb(247, 247, 249)
+                window.navigationBarColor = if (transparentBars) android.graphics.Color.TRANSPARENT
+                    else if (isDarkMode) android.graphics.Color.rgb(13, 12, 17)
+                    else android.graphics.Color.rgb(240, 240, 244)
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDarkMode
+                    isAppearanceLightNavigationBars = !isDarkMode
+                }
+            }
+        }
         if (showSplash) CREATZLoadingScreen()
         else CREATZMainContent(
             incomingAudioUris,
@@ -1317,7 +1333,6 @@ private fun CREATZMainContent(
             bottomBar = {
                 Column(
                     Modifier.fillMaxWidth()
-                        .navigationBarsPadding()
                         .background(
                             Brush.verticalGradient(
                                 if (isDarkMode) listOf(
@@ -1329,6 +1344,7 @@ private fun CREATZMainContent(
                                 )
                             )
                         )
+                        .navigationBarsPadding()
                 ) {
                     val activeDemo = projects.asSequence().flatMap { project ->
                         project.songs.asSequence().flatMap { song ->
