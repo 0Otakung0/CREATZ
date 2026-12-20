@@ -2066,10 +2066,20 @@ private fun CREATZMainContent(
                             android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                                 android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         )
+                        val statusBarResource = it.context.resources.getIdentifier(
+                            "status_bar_height", "dimen", "android"
+                        )
+                        val statusBarInset = if (statusBarResource != 0) {
+                            it.context.resources.getDimensionPixelSize(statusBarResource)
+                        } else 0
                         it.attributes = it.attributes.apply {
                             gravity = android.view.Gravity.TOP or android.view.Gravity.START
                             x = 0
-                            y = 0
+                            // Dialog windows can retain the app content's status-bar origin
+                            // even in immersive mode. Compensate for that inset explicitly.
+                            y = -statusBarInset
+                            layoutInDisplayCutoutMode =
+                                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                         }
                         it.decorView.setPadding(0, 0, 0, 0)
                         it.setLayout(
@@ -2132,7 +2142,7 @@ private fun CREATZMainContent(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(18.dp)) {
+                                    Canvas(Modifier.matchParentSize().blur(24.dp)) {
                                         // Multi-layer ambient halo follows the live FFT energy around the artwork.
                                         val active = playingUri != null && playingUri == selectedPlayerUri
                                         var totalEnergy = 0f
@@ -2149,7 +2159,7 @@ private fun CREATZMainContent(
                                         // peaks controlled, so the artwork halo follows the music more clearly.
                                         val energy = (averageEnergy * 2.8f + peakEnergy * 0.72f)
                                             .coerceIn(0f, 1f)
-                                        val inset = 12.dp.toPx()
+                                        val inset = 34.dp.toPx()
                                         val bounds = Offset(inset, inset)
                                         val haloSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                                         val radius = androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
@@ -2165,21 +2175,21 @@ private fun CREATZMainContent(
                                             topLeft = bounds,
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (26f + energy * 14f).dp.toPx())
+                                            style = Stroke(width = (24f + energy * 12f).dp.toPx())
                                         )
                                         drawRoundRect(
                                             brush = haloBrush,
                                             topLeft = bounds,
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (14f + energy * 10f).dp.toPx())
+                                            style = Stroke(width = (13f + energy * 7f).dp.toPx())
                                         )
                                         drawRoundRect(
                                             brush = haloBrush,
                                             topLeft = bounds,
                                             size = haloSize,
                                             cornerRadius = radius,
-                                            style = Stroke(width = (4f + energy * 5f).dp.toPx())
+                                            style = Stroke(width = (5f + energy * 4f).dp.toPx())
                                         )
                                     }
                                     if (current.first.coverUri.isNotBlank()) {
