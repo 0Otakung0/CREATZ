@@ -128,7 +128,7 @@ class CoalescingSaverTest {
 
         saver.submit("initial")
 
-        assertEquals(1, errors.size)
+        assertTrue(errors.isEmpty())
         assertEquals(1, tasks.size)
         tasks.removeFirst().run()
         assertEquals(listOf("newest"), saved)
