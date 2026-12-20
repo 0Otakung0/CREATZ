@@ -2274,7 +2274,8 @@ private fun CREATZMainContent(
                                     }
                                 }
                             }
-                        } else {
+                        }
+                        if (current == null) {
                             Text("This demo is no longer available.", color = muted)
                         }
                         Spacer(Modifier.height(18.dp))
