@@ -176,40 +176,42 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
 }
 
 class MainActivity : ComponentActivity() {
-    private var incomingAudioUri by mutableStateOf<Uri?>(null)
+    private var incomingAudioUris by mutableStateOf<List<Uri>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        incomingAudioUri = extractAudioUri(intent)
-        setContent { CREATZ(incomingAudioUri) { incomingAudioUri = null } }
+        incomingAudioUris = extractAudioUris(intent)
+        setContent { CREATZ(incomingAudioUris) { incomingAudioUris = emptyList() } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incomingAudioUri = extractAudioUri(intent)
+        incomingAudioUris = extractAudioUris(intent)
     }
 
     @Suppress("DEPRECATION")
-    private fun extractAudioUri(source: Intent?): Uri? {
-        if (source == null) return null
-        val clipUri = source.clipData
-            ?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)
-            ?.uri
-        return when (source.action) {
-            Intent.ACTION_VIEW -> source.data ?: clipUri
-            Intent.ACTION_SEND -> clipUri
-                ?: source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-            Intent.ACTION_SEND_MULTIPLE -> clipUri
-                ?: source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.firstOrNull()
-            else -> null
+    private fun extractAudioUris(source: Intent?): List<Uri> {
+        if (source == null) return emptyList()
+        val clipUris = source.clipData?.let { clip ->
+            (0 until clip.itemCount).mapNotNull { index -> clip.getItemAt(index).uri }
+        }.orEmpty()
+        val uris = when (source.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(source.data).ifEmpty { clipUris }
+            Intent.ACTION_SEND -> clipUris.ifEmpty {
+                listOfNotNull(source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            }
+            Intent.ACTION_SEND_MULTIPLE -> clipUris.ifEmpty {
+                source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            }
+            else -> emptyList()
         }
+        return uris.distinct()
     }
 }
 
 @Composable
-fun CREATZ(incomingAudioUri: Uri?, onIncomingAudioHandled: () -> Unit) {
+fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
     var showSplash by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(650)
@@ -218,7 +220,7 @@ fun CREATZ(incomingAudioUri: Uri?, onIncomingAudioHandled: () -> Unit) {
     if (showSplash) {
         CREATZLoadingScreen()
     } else {
-        CREATZMainContent(incomingAudioUri, onIncomingAudioHandled)
+        CREATZMainContent(incomingAudioUris, onIncomingAudioHandled)
     }
 }
 
@@ -277,7 +279,7 @@ private fun CREATZLoadingScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CREATZMainContent(incomingAudioUri: Uri?, onIncomingAudioHandled: () -> Unit) {
+private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
 
@@ -404,37 +406,40 @@ private fun CREATZMainContent(incomingAudioUri: Uri?, onIncomingAudioHandled: ()
         }
     }
 
-    LaunchedEffect(incomingAudioUri, player) {
-        val uri = incomingAudioUri ?: return@LaunchedEffect
+    LaunchedEffect(incomingAudioUris, player) {
+        if (incomingAudioUris.isEmpty()) return@LaunchedEffect
         val controller = player ?: return@LaunchedEffect
-        val displayName = runCatching {
-            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Audio file"
-        val item = MediaItem.Builder()
-            .setUri(uri)
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    .setTitle(displayName)
-                    .setArtist("CREATZ")
-                    .build()
-            )
-            .build()
+        val items = incomingAudioUris.map { uri ->
+            val displayName = runCatching {
+                ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Audio file"
+            MediaItem.Builder()
+                .setUri(uri)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(displayName)
+                        .setArtist("CREATZ")
+                        .build()
+                )
+                .build()
+        }
+        val firstUri = incomingAudioUris.first()
         runCatching {
-            controller.setMediaItem(item)
+            controller.setMediaItems(items)
             controller.prepare()
             controller.play()
         }.onSuccess {
-            activeDemoUri = uri.toString()
-            playingUri = uri.toString()
-            selectedPlayerUri = uri.toString()
+            activeDemoUri = firstUri.toString()
+            playingUri = firstUri.toString()
+            selectedPlayerUri = firstUri.toString()
             playerPosition = 0
             playerDuration = 0
             playbackMessage = null
         }.onFailure {
-            playbackMessage = "CREATZ couldn't open this audio file."
+            playbackMessage = "CREATZ couldn't open these audio files."
         }
         onIncomingAudioHandled()
     }
