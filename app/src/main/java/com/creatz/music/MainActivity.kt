@@ -63,15 +63,15 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
-private val bg = Color(0xFF0A0A0D)
-private val card = Color(0xFF14141A)
-private val muted = Color(0xFFB8B3C2)
-private val accent = Color(0xFFFF5C93)
-private val violet = Color(0xFF9B7BFF)
-private val softPink = Color(0xFFFFB3CC)
-private val warmWhite = Color(0xFFFFF1E6)
-private val glassBorder = Color.White.copy(alpha = 0.14f)
-private val glassFill = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f)))
+private val bg = Color(0xFFF7F7F9)
+private val card = Color.White
+private val muted = Color(0xFF77777F)
+private val accent = Color(0xFFE51D3E)
+private val violet = Color(0xFFB8A8F5)
+private val softPink = Color(0xFFE51D3E)
+private val warmWhite = Color(0xFF111114)
+private val glassBorder = Color(0x14000000)
+private val glassFill = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.94f), Color.White.copy(alpha = 0.72f)))
 
 private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
 private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
@@ -225,10 +225,10 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
         delay(650)
         showSplash = false
     }
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = accent, onPrimary = bg, secondary = violet, onSecondary = warmWhite,
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = accent, onPrimary = Color.White, secondary = violet, onSecondary = warmWhite,
         background = bg, onBackground = warmWhite, surface = card, onSurface = warmWhite,
-        surfaceVariant = Color(0xFF241F2E), onSurfaceVariant = muted
+        surfaceVariant = Color(0xFFF0F0F3), onSurfaceVariant = muted
     )) {
         if (showSplash) CREATZLoadingScreen()
         else CREATZMainContent(incomingAudioUris, onIncomingAudioHandled)
@@ -238,7 +238,7 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
 @Composable
 private fun CREATZLoadingScreen() {
     Box(
-        modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF24152A), Color(0xFF111018), bg), radius = 900f)),
+        modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.White, Color(0xFFF4F4F7), bg), radius = 900f)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -247,12 +247,12 @@ private fun CREATZLoadingScreen() {
         ) {
             Box(
                 modifier = Modifier.size(92.dp)
-                    .background(Brush.linearGradient(listOf(Color(0xFFFFB38A), accent, Color(0xFF5B3FA8))), RoundedCornerShape(26.dp)),
+                    .background(Color(0xFF111114), RoundedCornerShape(26.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     "C",
-                    color = accent,
+                    color = Color.White,
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Black
                 )
@@ -1069,9 +1069,9 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     }
 
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = lightColorScheme(
             background = bg, surface = card, primary = accent,
-            onBackground = Color.White, onSurface = Color.White, secondary = muted
+            onBackground = warmWhite, onSurface = warmWhite, secondary = muted
         )
     ) {
         Scaffold(
@@ -1101,7 +1101,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     if (activeDemo != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = Color(0xCC241F2E),
+                            color = Color(0xEFFFFFFF),
                             shape = RoundedCornerShape(30.dp),
                             border = BorderStroke(1.dp, glassBorder),
                             tonalElevation = 0.dp,
@@ -1153,13 +1153,13 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     progress = { if (playerDuration > 0) (playerPosition.toFloat() / playerDuration).coerceIn(0f, 1f) else 0f },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
                                     color = accent,
-                                    trackColor = Color(0xFF39333D)
+                                    trackColor = Color(0xFFE5E5EA)
                                 )
                             }
                         }
                     }
                     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = Color(0xCC201B2A), shape = RoundedCornerShape(34.dp),
+                        color = Color(0xEFFFFFFF), shape = RoundedCornerShape(34.dp),
                         border = BorderStroke(1.dp, glassBorder), shadowElevation = 14.dp) {
                         Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f))))
                             .padding(horizontal = 7.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -1169,11 +1169,11 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 val icon = when (i) { 0 -> Icons.Default.Home; 1 -> Icons.Default.AutoAwesome; 2 -> Icons.Default.LibraryMusic; else -> Icons.Default.Tune }
                                 val selected = page == targetPage
                                 Column(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp))
-                                    .background(if (selected) Brush.linearGradient(listOf(Color(0x66FF5C93), Color(0x559B7BFF)))
+                                    .background(if (selected) Brush.linearGradient(listOf(Color(0x22E51D3E), Color(0x12E51D3E)))
                                         else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
                                     .clickable { page = targetPage; opened = -1; selectedTrack = -1 },
                                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(icon, contentDescription = label, tint = if (selected) warmWhite else muted, modifier = Modifier.size(21.dp))
+                                    Icon(icon, contentDescription = label, tint = if (selected) accent else muted, modifier = Modifier.size(21.dp))
                                     Text(label, color = if (selected) warmWhite else muted, style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                                 }
@@ -1185,7 +1185,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
         ) { pad ->
             Column(
                 Modifier.fillMaxSize().padding(pad)
-                    .background(Brush.verticalGradient(listOf(bg, Color(0xFF100E17), bg)))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), bg, Color(0xFFF0F0F4))))
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             ) {
                 Row(
@@ -1194,16 +1194,16 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("CREATZ", color = warmWhite, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("MUSIC IDEA STUDIO", color = muted, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.1.sp)
+                        Text("Home", color = warmWhite, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.headlineSmall)
+                        Text("Your music space", color = muted, style = MaterialTheme.typography.labelMedium)
                     }
-                    Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Color(0xFFFFB38A), accent, Color(0xFF5B3FA8))), RoundedCornerShape(20.dp)))
+                    Box(Modifier.size(40.dp).background(Color(0xFFE8E8ED), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Text("XO", color = warmWhite, fontWeight = FontWeight.ExtraBold) }
                 }
                 when (page) {
                     0 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 22.dp)) {
-                            Text("Welcome back", color = softPink, style = MaterialTheme.typography.bodyMedium)
-                            Text("Your studio", style = MaterialTheme.typography.headlineLarge,
+                            Text("MADE FOR YOUR NEXT RELEASE", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("Top Picks for You", style = MaterialTheme.typography.headlineLarge,
                                 fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1235,13 +1235,13 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             }
                         }
                         Spacer(Modifier.height(24.dp))
-                        Heading("Recently worked on")
+                        Heading("Recently Played")
                         if (projects.isEmpty()) {
                             Surface(Modifier.fillMaxWidth(), color = card, shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Default.LibraryMusic, null, tint = accent, modifier = Modifier.size(30.dp))
-                                    Text("Your first idea belongs here", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                                    Text("Create an Album or Single above. Your projects and demos will stay organized in Library.",
+                                    Text("Start your music collection", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                    Text("Create an album or single and your releases will appear here.",
                                         color = muted, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
@@ -1263,7 +1263,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         }
                         Spacer(Modifier.height(18.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Heading("Recent projects")
+                            Heading("Your Library")
                             TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
