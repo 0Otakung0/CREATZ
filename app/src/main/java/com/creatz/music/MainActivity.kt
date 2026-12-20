@@ -2128,7 +2128,7 @@ private fun CREATZMainContent(
                                     Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Canvas(Modifier.matchParentSize().blur(if (isLowRamDevice) 3.dp else 5.dp)) {
+                                    Canvas(Modifier.matchParentSize().blur(if (isLowRamDevice) 0.dp else 0.75.dp)) {
                                         // Read the frame tick in the draw scope so Compose invalidates this Canvas
                                         // as the smoothed FFT bands change; the backing FloatArray is not snapshot state.
                                         val active = visualizerFrame >= 0 && playingUri != null && playingUri == selectedPlayerUri
