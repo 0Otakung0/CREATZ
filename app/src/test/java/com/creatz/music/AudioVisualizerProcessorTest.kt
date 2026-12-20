@@ -66,7 +66,6 @@ class AudioVisualizerProcessorTest {
         processor.configure(AudioProcessor.AudioFormat(SAMPLE_RATE, 2, C.ENCODING_PCM_16BIT))
         processor.flush()
 
-        val expected = ByteArray(FRAMES * 2 * 2)
         var frameOffset = 0
         while (frameOffset < FRAMES) {
             // Deliberately use uneven frame counts to exercise streaming boundaries.
@@ -82,15 +81,15 @@ class AudioVisualizerProcessorTest {
             }
             chunk.flip()
 
+            val expectedChunk = ByteArray(chunk.remaining())
+            chunk.duplicate().get(expectedChunk)
             val output = ByteArray(chunk.remaining())
             processor.queueInput(chunk)
             processor.output.get(output)
-            output.copyInto(expected, frameOffset * 4)
+            assertTrue(expectedChunk.contentEquals(output))
             frameOffset += chunkFrames
         }
 
-        val expectedBuffer = ByteBuffer.wrap(expected)
-        assertEquals(expected.size, expectedBuffer.remaining())
         assertTrue(AudioVisualizerState.snapshot().any { it > 0.05f })
     }
 
