@@ -1761,25 +1761,25 @@ private fun CREATZMainContent(
                         Text("Make CREATZ work the way you create.", color = muted,
                             modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
                         Heading("Appearance")
-                        SettingPreference("Dark mode", "Use the darker CREATZ color scheme.", isDarkMode) {
+                        SettingPreference("Dark mode", "Use the darker CREATZ color scheme.", isDarkMode, dark = isDarkMode) {
                             onDarkModeChange(it)
                         }
                         Spacer(Modifier.height(12.dp))
                         Heading("Audio analysis")
                         SettingPreference("Auto Detect Key & BPM",
-                            "Analyze each audio file as soon as it is added.", autoAnalyze) {
+                            "Analyze each audio file as soon as it is added.", autoAnalyze, dark = isDarkMode) {
                             autoAnalyze = it
                             prefs.edit().putBoolean("setting_auto_analyze", it).apply()
                         }
                         SettingPreference("Show analysis confidence",
-                            "Display estimated confidence with Key and BPM.", showConfidence) {
+                            "Display estimated confidence with Key and BPM.", showConfidence, dark = isDarkMode) {
                             showConfidence = it
                             prefs.edit().putBoolean("setting_show_confidence", it).apply()
                         }
                         Spacer(Modifier.height(12.dp))
                         Heading("Playback")
                         SettingPreference("Open full player when playing a demo",
-                            "Open Now Playing when you tap a demo's play button.", autoOpenPlayer) {
+                            "Open Now Playing when you tap a demo's play button.", autoOpenPlayer, dark = isDarkMode) {
                             autoOpenPlayer = it
                             prefs.edit().putBoolean("setting_auto_open_player", it).apply()
                         }
@@ -2906,15 +2906,19 @@ private fun SettingPreference(
     title: String,
     description: String,
     checked: Boolean,
+    dark: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val themedGlass = Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surface))
+    val surface = if (dark) Color(0xFF1C1922) else Color.White
+    val surfaceVariant = if (dark) Color(0xFF292630) else Color(0xFFF0F0F3)
+    val content = if (dark) Color(0xFFF5F3F7) else Color(0xFF111114)
+    val secondaryContent = if (dark) Color(0xFFBEB8C5) else Color(0xFF77777F)
+    val themedGlass = Brush.linearGradient(listOf(surfaceVariant, surface))
     Surface(
         Modifier.fillMaxWidth().padding(bottom = 10.dp),
-        color = Color.Transparent,
+        color = surface,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
+        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else Color(0x14000000),
         shadowElevation = 6.dp
     ) {
         Row(
@@ -2922,8 +2926,8 @@ private fun SettingPreference(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(title, color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
-                Text(description, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                Text(title, color = content, fontWeight = FontWeight.SemiBold)
+                Text(description, color = secondaryContent, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp))
             }
             Switch(checked = checked, onCheckedChange = onCheckedChange)
