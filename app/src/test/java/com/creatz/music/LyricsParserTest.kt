@@ -51,4 +51,23 @@ class LyricsParserTest {
         assertEquals("Hello", lines.single().text)
     }
 
+    @Test fun lrcRejectsInvalidSecondsAndTimestampOverflow() {
+        val content = "[00:60.00]Invalid seconds\n[999999999999999999999:00]Overflow\n[01:02.50]Valid"
+        val lines = LyricsParser.parse(content, "LRC")
+
+        assertEquals(1, lines.size)
+        assertEquals(62500L, lines.single().startMs)
+        assertEquals("Valid", lines.single().text)
+    }
+
+    @Test fun lrcSupportsMultipleTimestampsOnOneLine() {
+        val lines = LyricsParser.parse("[00:01.00][00:02.25]Repeated lyric", "LRC")
+
+        assertEquals(2, lines.size)
+        assertEquals(1000L, lines[0].startMs)
+        assertEquals(2250L, lines[1].startMs)
+        assertEquals("Repeated lyric", lines[0].text)
+        assertEquals("Repeated lyric", lines[1].text)
+    }
+
 }
