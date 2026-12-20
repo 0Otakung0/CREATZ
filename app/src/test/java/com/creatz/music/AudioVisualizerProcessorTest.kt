@@ -5,62 +5,61 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(UnstableApi::class)
 class AudioVisualizerProcessorTest {
-
-    @Test
-    fun pcm16IsPassedThroughAndProducesLevels() {
-        val processor = VisualizerAudioProcessor()
-        val format = AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
-        processor.configure(format)
-        processor.flush()
-
-        val input = ByteBuffer.allocateDirect(64 * 2 * 2).order(ByteOrder.nativeOrder())
-        repeat(64) {
-            input.putShort(16_384.toShort())
-            input.putShort((-16_384).toShort())
-        }
-        input.flip()
-        val expectedBytes = input.remaining()
-
-        processor.queueInput(input)
-        val output = processor.output
-
-        assertEquals(expectedBytes, output.remaining())
-        while (output.hasRemaining()) {
-            assertEquals(16_384.toShort(), output.short)
-            assertEquals((-16_384).toShort(), output.short)
-        }
-        assertTrue(AudioVisualizerState.snapshot().any { it > 0.45f })
+    private companion object {
+        const val SAMPLE_RATE = 48_000
+        const val FRAMES = 2048
+        const val FREQUENCY = 1_000.0
     }
 
     @Test
-    fun floatPcmIsPassedThroughAndProducesLevels() {
+    fun pcm16IsPassedThroughAndProducesFrequencyBands() {
         val processor = VisualizerAudioProcessor()
-        val format = AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT)
-        processor.configure(format)
+        processor.configure(AudioProcessor.AudioFormat(SAMPLE_RATE, 2, C.ENCODING_PCM_16BIT))
         processor.flush()
 
-        val input = ByteBuffer.allocateDirect(64 * 2 * 4).order(ByteOrder.nativeOrder())
-        repeat(64) {
-            input.putFloat(0.75f)
-            input.putFloat(-0.75f)
+        val input = ByteBuffer.allocateDirect(FRAMES * 2 * 2).order(ByteOrder.nativeOrder())
+        repeat(FRAMES) { frame ->
+            val sample = (sin(2.0 * PI * FREQUENCY * frame / SAMPLE_RATE) * 24_000).toInt().toShort()
+            input.putShort(sample)
+            input.putShort(sample)
         }
         input.flip()
-        val expectedBytes = input.remaining()
-
+        val expected = input.duplicate()
         processor.queueInput(input)
         val output = processor.output
 
-        assertEquals(expectedBytes, output.remaining())
-        while (output.hasRemaining()) {
-            assertEquals(0.75f, output.float, 0.0001f)
-            assertEquals(-0.75f, output.float, 0.0001f)
+        assertEquals(expected.remaining(), output.remaining())
+        while (expected.hasRemaining()) assertEquals(expected.short, output.short)
+        assertTrue(AudioVisualizerState.snapshot().any { it > 0.05f })
+    }
+
+    @Test
+    fun floatPcmIsPassedThroughAndProducesFrequencyBands() {
+        val processor = VisualizerAudioProcessor()
+        processor.configure(AudioProcessor.AudioFormat(SAMPLE_RATE, 2, C.ENCODING_PCM_FLOAT))
+        processor.flush()
+
+        val input = ByteBuffer.allocateDirect(FRAMES * 2 * 4).order(ByteOrder.nativeOrder())
+        repeat(FRAMES) { frame ->
+            val sample = (sin(2.0 * PI * FREQUENCY * frame / SAMPLE_RATE) * 0.75).toFloat()
+            input.putFloat(sample)
+            input.putFloat(sample)
         }
-        assertTrue(AudioVisualizerState.snapshot().any { it > 0.70f })
+        input.flip()
+        val expected = input.duplicate()
+        processor.queueInput(input)
+        val output = processor.output
+
+        assertEquals(expected.remaining(), output.remaining())
+        while (expected.hasRemaining()) assertEquals(expected.float, output.float, 0.0001f)
+        assertTrue(AudioVisualizerState.snapshot().any { it > 0.05f })
     }
 }
