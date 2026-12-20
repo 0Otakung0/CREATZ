@@ -670,6 +670,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
     var editReleaseGenre by remember { mutableStateOf("") }
     var editReleaseDescription by remember { mutableStateOf("") }
     var editReleaseCoverUri by remember { mutableStateOf("") }
+    var newProjectCoverUri by remember { mutableStateOf("") }
+    var artworkTarget by remember { mutableStateOf("create") }
     var artworkBusy by remember { mutableStateOf(false) }
     var artworkError by remember { mutableStateOf<String?>(null) }
     var editReleaseStage by remember { mutableStateOf("Concept") }
@@ -897,8 +899,9 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 }
                 mainHandler.post {
                     artworkBusy = false
-                    savedArtwork.onSuccess { editReleaseCoverUri = it }
-                        .onFailure { artworkError = it.message ?: "Could not save the selected artwork." }
+                    savedArtwork.onSuccess {
+                        if (artworkTarget == "edit") editReleaseCoverUri = it else newProjectCoverUri = it
+                    }.onFailure { artworkError = it.message ?: "Could not save the selected artwork." }
                 }
             }
         }
@@ -1279,13 +1282,16 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 Text("ARTWORK", color = muted, style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    CoverArt(editReleaseCoverUri, Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)))
+                                    CoverArt(newProjectCoverUri, Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        Text(if (editReleaseCoverUri.isBlank()) "Add your cover" else "Artwork selected",
+                                        Text(if (newProjectCoverUri.isBlank()) "Add your cover" else "Artwork selected",
                                             color = warmWhite, fontWeight = FontWeight.SemiBold)
                                         Text("Square artwork for this release.", color = muted, style = MaterialTheme.typography.bodySmall)
                                         OutlinedButton(
-                                            onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                            onClick = {
+                                                artworkTarget = "create"
+                                                coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            },
                                             enabled = !artworkBusy
                                         ) {
                                             Icon(Icons.Default.Image, null)
@@ -1347,17 +1353,17 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     val created = if (projectKind == "Single") {
                                         Project(title, genre.trim(), concept.trim(),
                                             songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
-                                            coverUri = editReleaseCoverUri, kind = "Single", stage = editReleaseStage)
+                                            coverUri = newProjectCoverUri, kind = "Single", stage = editReleaseStage)
                                     } else {
                                         Project(title, genre.trim(), concept.trim(),
-                                            coverUri = editReleaseCoverUri, kind = "Album", stage = editReleaseStage)
+                                            coverUri = newProjectCoverUri, kind = "Album", stage = editReleaseStage)
                                     }
                                     projects = projects + created
                                     save()
                                     albumName = ""
                                     singleTrackName = ""
                                     concept = ""
-                                    editReleaseCoverUri = ""
+                                    newProjectCoverUri = ""
                                     editReleaseStage = "Concept"
                                     page = 2
                                     opened = projects.lastIndex
@@ -1753,7 +1759,10 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 Text("ALBUM ARTWORK", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 Text(if (editReleaseCoverUri.isBlank()) "No artwork selected" else "Artwork selected", color = muted, style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(
-                                    onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    onClick = {
+                                        artworkTarget = "edit"
+                                        coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    },
                                     enabled = !artworkBusy,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
