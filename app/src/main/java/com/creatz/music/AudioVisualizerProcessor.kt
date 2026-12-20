@@ -31,7 +31,7 @@ internal object AudioVisualizerState {
 /**
  * Transparent PCM observer using a bounded 1024-sample FFT and 512-sample hop.
  * The input samples are averaged to mono, Hann-windowed, and mapped to 32
- * logarithmically spaced frequency bands. No audio is retained beyond the ring.
+ * nonlinearly spaced, low-frequency-weighted bands. No audio is retained beyond the ring.
  */
 @UnstableApi
 internal class VisualizerAudioProcessor : BaseAudioProcessor() {
