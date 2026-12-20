@@ -1079,8 +1079,46 @@ private fun CREATZMainContent(
                         inSampleSize = sample
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
-                    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                        ?: throw IllegalStateException("The selected image could not be decoded.")
+                    val decoded = ctx.contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, options)
+                    } ?: throw IllegalStateException("The selected image could not be decoded.")
+
+                    // Camera photos commonly store rotation in EXIF instead of pixel data.
+                    // Apply it before the crop UI so the preview and saved cover have the same orientation.
+                    val orientation = runCatching {
+                        ctx.contentResolver.openInputStream(uri)?.use { input ->
+                            android.media.ExifInterface(input).getAttributeInt(
+                                android.media.ExifInterface.TAG_ORIENTATION,
+                                android.media.ExifInterface.ORIENTATION_NORMAL
+                            )
+                        } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+                    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL)
+                    val matrix = android.graphics.Matrix()
+                    when (orientation) {
+                        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+                        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                            matrix.setRotate(90f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                            matrix.setRotate(-90f)
+                            matrix.postScale(-1f, 1f)
+                        }
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+                    }
+                    val oriented = if (orientation == android.media.ExifInterface.ORIENTATION_NORMAL ||
+                        orientation == android.media.ExifInterface.ORIENTATION_UNDEFINED) {
+                        decoded
+                    } else {
+                        runCatching {
+                            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                        }.getOrElse { decoded }
+                    }
+                    if (oriented !== decoded) decoded.recycle()
+                    oriented
                 }
                 mainHandler.post {
                     artworkBusy = false
