@@ -933,9 +933,23 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     val displayName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         .orEmpty()
-                    val content = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: throw IllegalStateException("Could not read this lyrics file.")
-                    if (content.length > 1_048_576) throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                    val content = ctx.contentResolver.openInputStream(uri)?.use { source ->
+                        source.bufferedReader(Charsets.UTF_8).use { reader ->
+                            val text = StringBuilder()
+                            val buffer = CharArray(8 * 1024)
+                            var count = reader.read(buffer)
+                            while (count >= 0) {
+                                if (count > 0) {
+                                    if (text.length.toLong() + count > 1_048_576L) {
+                                        throw IllegalStateException("Lyrics file is larger than 1 MB.")
+                                    }
+                                    text.append(buffer, 0, count)
+                                }
+                                count = reader.read(buffer)
+                            }
+                            text.toString()
+                        }
+                    } ?: throw IllegalStateException("Could not read this lyrics file.")
                     val extension = displayName.substringAfterLast('.', "").lowercase()
                     val format = when {
                         extension == "qrc" -> "QRC"
