@@ -1127,11 +1127,6 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             }
                         }
                         Spacer(Modifier.height(28.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Heading("Your projects")
-                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("See all", color = accent) }
-                        }
                         val totalTracks = projects.sumOf { it.songs.size }
                         val totalDemos = projects.sumOf { release -> release.songs.sumOf { it.demos.size } }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1198,57 +1193,130 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         Spacer(Modifier.height(16.dp))
                     }
                     1 -> {
-                        Text("CREATE", color = accent, style = MaterialTheme.typography.labelMedium,
+                        Text("CREATE", color = softPink, style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        Text("A new world\nbegins with one idea.", style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp, modifier = Modifier.padding(top = 8.dp))
-                        Text("Choose the format. Shape the sound. Build your release.", color = muted,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
-                        Surface(Modifier.fillMaxWidth(), color = Color(0xFF251D29), shape = RoundedCornerShape(24.dp)) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("CHOOSE YOUR FORMAT", color = accent, style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Surface(Modifier.weight(1f).clickable { projectKind = "Album"; showDialog = true },
-                                        color = card, shape = RoundedCornerShape(18.dp)) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(Icons.Default.Album, null, tint = accent, modifier = Modifier.size(30.dp))
-                                            Text("Album", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                                            Text("A collection of tracks, one bigger story.", color = muted, style = MaterialTheme.typography.bodySmall)
-                                            Text("CREATE ALBUM  →", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Create", color = warmWhite, style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+                        Surface(
+                            Modifier.fillMaxWidth(),
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, glassBorder),
+                            shadowElevation = 8.dp
+                        ) {
+                            Column(Modifier.background(glassFill).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("RELEASE TYPE", color = muted, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Album", "Single").forEach { type ->
+                                        FilterChip(
+                                            selected = projectKind == type,
+                                            onClick = { projectKind = type },
+                                            label = { Text(type) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0x553A294C),
+                                                selectedLabelColor = warmWhite,
+                                                labelColor = muted
+                                            )
+                                        )
+                                    }
+                                }
+                                Text("ARTWORK", color = muted, style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    CoverArt(editReleaseCoverUri, Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text(if (editReleaseCoverUri.isBlank()) "Add your cover" else "Artwork selected",
+                                            color = warmWhite, fontWeight = FontWeight.SemiBold)
+                                        Text("Square artwork for this release.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                        OutlinedButton(
+                                            onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                            enabled = !artworkBusy
+                                        ) {
+                                            Icon(Icons.Default.Image, null)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (artworkBusy) "Saving…" else "Choose artwork")
                                         }
                                     }
-                                    Surface(Modifier.weight(1f).clickable { projectKind = "Single"; showDialog = true },
-                                        color = card, shape = RoundedCornerShape(18.dp)) {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Icon(Icons.Default.MusicNote, null, tint = accent, modifier = Modifier.size(30.dp))
-                                            Text("Single", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                                            Text("One track. One focused moment.", color = muted, style = MaterialTheme.typography.bodySmall)
-                                            Text("CREATE SINGLE  →", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                        }
+                                }
+                                artworkError?.let { Text(it, color = softPink, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        OutlinedTextField(
+                            value = albumName, onValueChange = { albumName = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Project title") },
+                            placeholder = { Text("Name your release") }, singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = genre, onValueChange = { genre = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Genre") },
+                            placeholder = { Text("Alt Pop") }, singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = concept, onValueChange = { concept = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Concept") },
+                            placeholder = { Text("What world does this release create?") }, minLines = 3
+                        )
+                        if (projectKind == "Single") {
+                            OutlinedTextField(
+                                value = singleTrackName, onValueChange = { singleTrackName = it },
+                                modifier = Modifier.fillMaxWidth(), label = { Text("Track title") }, singleLine = true
+                            )
+                        }
+                        Text("RELEASE STAGE", color = muted, style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                            modifier = Modifier.padding(top = 4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            releaseStages.chunked(3).forEach { rowStages ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowStages.forEach { stage ->
+                                        FilterChip(
+                                            selected = editReleaseStage == stage,
+                                            onClick = { editReleaseStage = stage },
+                                            label = { Text(stage) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0x553A294C),
+                                                selectedLabelColor = warmWhite,
+                                                labelColor = muted
+                                            )
+                                        )
                                     }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(26.dp))
-                        Heading("THE CREATION FLOW")
-                        listOf(
-                            "01" to ("Build your release" to "Name your project, choose its genre and define the concept."),
-                            "02" to ("Shape each song" to "Set the track stage, BPM, key, lyrics and production notes."),
-                            "03" to ("Collect every version" to "Add demos, compare A/B and keep the creative process together.")
-                        ).forEach { step ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp),
-                                verticalAlignment = Alignment.Top) {
-                                Text(step.first, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                                    Text(step.second.first, fontWeight = FontWeight.Bold)
-                                    Text(step.second.second, color = muted, style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 4.dp))
+                        Button(
+                            onClick = {
+                                if (albumName.isNotBlank()) {
+                                    val title = albumName.trim()
+                                    val created = if (projectKind == "Single") {
+                                        Project(title, genre.trim(), concept.trim(),
+                                            songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
+                                            coverUri = editReleaseCoverUri, kind = "Single", stage = editReleaseStage)
+                                    } else {
+                                        Project(title, genre.trim(), concept.trim(),
+                                            coverUri = editReleaseCoverUri, kind = "Album", stage = editReleaseStage)
+                                    }
+                                    projects = projects + created
+                                    save()
+                                    albumName = ""
+                                    singleTrackName = ""
+                                    concept = ""
+                                    editReleaseCoverUri = ""
+                                    editReleaseStage = "Concept"
+                                    page = 2
+                                    opened = projects.lastIndex
+                                    selectedTrack = -1
                                 }
-                            }
-                        }
-                        TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) {
-                            Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
+                            },
+                            enabled = albumName.isNotBlank() && !artworkBusy,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = bg)
+                        ) {
+                            Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (projectKind == "Single") "Create single" else "Create album",
+                                fontWeight = FontWeight.Bold)
                         }
                     }
                     2 -> {
