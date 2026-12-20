@@ -23,6 +23,13 @@ import kotlin.math.sqrt
  */
 class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
+    init {
+        require(inputRate > 0) { "Input sample rate must be positive." }
+        require(windowSeconds.isFinite() && windowSeconds > 0.0) {
+            "Analysis window must be a finite positive duration."
+        }
+    }
+
     data class Estimate(
         val bpm: Double,
         /** 0..1 — how clearly the rhythm stands out. */
@@ -140,6 +147,9 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
      * house track also "pulses" at 64), so the caller picks the musical range it expects.
      */
     fun estimate(rangeLow: Double = 80.0, rangeHigh: Double = 160.0): Estimate? {
+        require(rangeLow.isFinite() && rangeHigh.isFinite() && rangeLow > 0.0 && rangeLow < rangeHigh) {
+            "Tempo range must contain two finite positive bounds in ascending order."
+        }
         val n = envCount
         if (n < framesPerSecond * 4) return null
         val raw = envelopeSnapshot()
@@ -241,6 +251,10 @@ class TempoDetector(inputRate: Int, private val windowSeconds: Double = 12.0) {
 
         /** Brings a tempo into [low, high) by doubling or halving, e.g. 64 → 128 for a dance range. */
         fun fold(bpm: Double, low: Double, high: Double): Double {
+            require(bpm.isFinite() && bpm > 0.0) { "Tempo must be finite and positive." }
+            require(low.isFinite() && high.isFinite() && low > 0.0 && low < high) {
+                "Tempo range must contain two finite positive bounds in ascending order."
+            }
             var b = bpm
             while (b < low) b *= 2
             while (b >= high) b /= 2
