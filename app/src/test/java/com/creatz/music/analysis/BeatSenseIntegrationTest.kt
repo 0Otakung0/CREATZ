@@ -95,6 +95,62 @@ class BeatSenseIntegrationTest {
         assertEquals(wholeEstimate.correlation, chunkedEstimate.correlation, 0.000001)
     }
 
+    @Test fun tempoDetectorPreservesDecimationAcrossOddInputChunks() {
+        val rate = 48000
+        val samples = ShortArray(rate * 10)
+        for (beat in 0 until samples.size step rate / 2) {
+            for (i in beat until minOf(beat + 720, samples.size)) {
+                samples[i] = (12000.0 * (1.0 - (i - beat).toDouble() / 720.0)).toInt().toShort()
+            }
+        }
+
+        val whole = TempoDetector(rate)
+        whole.feed(samples, samples.size)
+        val chunked = TempoDetector(rate)
+        var offset = 0
+        val chunks = intArrayOf(1, 127, 2049, 777, 4095, 31)
+        var index = 0
+        while (offset < samples.size) {
+            val count = minOf(chunks[index++ % chunks.size], samples.size - offset)
+            chunked.feed(samples.copyOfRange(offset, offset + count), count)
+            offset += count
+        }
+
+        val a = whole.estimate(80.0, 160.0)!!
+        val b = chunked.estimate(80.0, 160.0)!!
+        assertEquals(a.bpm, b.bpm, 0.0001)
+        assertEquals(a.confidence, b.confidence, 0.0001)
+        assertEquals(120.0, b.bpm, 2.0)
+    }
+
+    @Test fun keyDetectorPreservesDecimationAcrossOddInputChunks() {
+        val rate = 48000
+        val samples = ShortArray(rate * 8) { index ->
+            val t = index.toDouble() / rate
+            val chord = sin(2.0 * PI * 261.63 * t) +
+                sin(2.0 * PI * 329.63 * t) + sin(2.0 * PI * 392.00 * t)
+            (chord * 7000.0).toInt().toShort()
+        }
+
+        val whole = KeyDetector(rate, 0.0)
+        whole.feed(samples, samples.size)
+        val chunked = KeyDetector(rate, 0.0)
+        var offset = 0
+        val chunks = intArrayOf(1, 257, 4093, 89, 2048)
+        var index = 0
+        while (offset < samples.size) {
+            val count = minOf(chunks[index++ % chunks.size], samples.size - offset)
+            chunked.feed(samples.copyOfRange(offset, offset + count), count)
+            offset += count
+        }
+
+        val a = whole.estimate()!!
+        val b = chunked.estimate()!!
+        assertEquals(a.tonic, b.tonic)
+        assertEquals(a.minor, b.minor)
+        assertEquals(a.correlation, b.correlation, 0.000001)
+    }
+
     @Test fun tempoDetectorFindsSynthetic120BpmPulse() {
         val rate = 11025
         val detector = TempoDetector(rate)
