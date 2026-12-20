@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +31,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,10 +62,15 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
-private val bg = Color(0xFF101013)
-private val card = Color(0xFF1D1D23)
-private val muted = Color(0xFF9B9BA5)
-private val accent = Color(0xFFCE82A0)
+private val bg = Color(0xFF0A0A0D)
+private val card = Color(0xFF14141A)
+private val muted = Color(0xFFB8B3C2)
+private val accent = Color(0xFFFF5C93)
+private val violet = Color(0xFF9B7BFF)
+private val softPink = Color(0xFFFFB3CC)
+private val warmWhite = Color(0xFFFFF1E6)
+private val glassBorder = Color.White.copy(alpha = 0.14f)
+private val glassFill = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f)))
 
 private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
 private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
@@ -216,17 +224,20 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
         delay(650)
         showSplash = false
     }
-    if (showSplash) {
-        CREATZLoadingScreen()
-    } else {
-        CREATZMainContent(incomingAudioUris, onIncomingAudioHandled)
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = accent, onPrimary = bg, secondary = violet, onSecondary = warmWhite,
+        background = bg, onBackground = warmWhite, surface = card, onSurface = warmWhite,
+        surfaceVariant = Color(0xFF241F2E), onSurfaceVariant = muted
+    )) {
+        if (showSplash) CREATZLoadingScreen()
+        else CREATZMainContent(incomingAudioUris, onIncomingAudioHandled)
     }
 }
 
 @Composable
 private fun CREATZLoadingScreen() {
     Box(
-        modifier = Modifier.fillMaxSize().background(bg),
+        modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF24152A), Color(0xFF111018), bg), radius = 900f)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -235,7 +246,7 @@ private fun CREATZLoadingScreen() {
         ) {
             Box(
                 modifier = Modifier.size(92.dp)
-                    .background(Color(0xFF241923), RoundedCornerShape(26.dp)),
+                    .background(Brush.linearGradient(listOf(Color(0xFFFFB38A), accent, Color(0xFF5B3FA8))), RoundedCornerShape(26.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -248,7 +259,7 @@ private fun CREATZLoadingScreen() {
             Spacer(Modifier.height(22.dp))
             Text(
                 "CREATZ",
-                color = Color.White,
+                color = warmWhite,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 5.sp
@@ -990,10 +1001,11 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     if (activeDemo != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = Color(0xFF211E26),
-                            shape = RoundedCornerShape(20.dp),
-                            tonalElevation = 5.dp,
-                            shadowElevation = 5.dp
+                            color = Color(0xCC241F2E),
+                            shape = RoundedCornerShape(30.dp),
+                            border = BorderStroke(1.dp, glassBorder),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 12.dp
                         ) {
                             Column {
                                 Row(
@@ -1003,7 +1015,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
-                                        Modifier.size(48.dp).background(Color(0xFF3A2933), RoundedCornerShape(12.dp)),
+                                        Modifier.size(44.dp).background(Brush.linearGradient(listOf(accent, violet)), RoundedCornerShape(22.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (activeDemo.first.coverUri.isNotBlank()) CoverArt(activeDemo.first.coverUri, Modifier.fillMaxSize())
@@ -1046,27 +1058,27 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             }
                         }
                     }
-                    NavigationBar(containerColor = card) {
-                    listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
-                        val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
-                        val icon = when (i) {
-                            0 -> Icons.Default.Home
-                            1 -> Icons.Default.Album
-                            2 -> Icons.Default.LibraryMusic
-                            else -> Icons.Default.Settings
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = Color(0xCC201B2A), shape = RoundedCornerShape(34.dp),
+                        border = BorderStroke(1.dp, glassBorder), shadowElevation = 14.dp) {
+                        Row(Modifier.background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.035f))))
+                            .padding(horizontal = 7.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
+                                val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
+                                val icon = when (i) { 0 -> Icons.Default.Home; 1 -> Icons.Default.AutoAwesome; 2 -> Icons.Default.LibraryMusic; else -> Icons.Default.Tune }
+                                val selected = page == targetPage
+                                Column(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(26.dp))
+                                    .background(if (selected) Brush.linearGradient(listOf(Color(0x66FF5C93), Color(0x559B7BFF)))
+                                        else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)))
+                                    .clickable { page = targetPage; opened = -1; selectedTrack = -1 },
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Icon(icon, contentDescription = label, tint = if (selected) warmWhite else muted, modifier = Modifier.size(21.dp))
+                                    Text(label, color = if (selected) warmWhite else muted, style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                                }
+                            }
                         }
-                        NavigationBarItem(
-                            selected = page == targetPage,
-                            onClick = { page = targetPage; opened = -1; selectedTrack = -1 },
-                            icon = { Icon(icon, label) },
-                            label = { Text(label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = accent, selectedTextColor = accent,
-                                indicatorColor = Color(0xFF3A2933),
-                                unselectedIconColor = muted, unselectedTextColor = muted
-                            )
-                        )
-                    }
                     }
                 }
             },
@@ -1081,7 +1093,8 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
         ) { pad ->
             Column(
                 Modifier.fillMaxSize().padding(pad)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+                    .background(Brush.verticalGradient(listOf(bg, Color(0xFF100E17), bg)))
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
@@ -1089,39 +1102,26 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("CREATZ", color = accent, fontWeight = FontWeight.Bold)
-                        Text("MUSIC IDEA STUDIO", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Text("CREATZ", color = warmWhite, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Text("MUSIC IDEA STUDIO", color = muted, style = MaterialTheme.typography.labelSmall, letterSpacing = 1.1.sp)
                     }
-                    Icon(Icons.Default.GraphicEq, "Music studio", tint = muted)
+                    Box(Modifier.size(40.dp).background(Brush.linearGradient(listOf(Color(0xFFFFB38A), accent, Color(0xFF5B3FA8))), RoundedCornerShape(20.dp)))
                 }
                 when (page) {
                     0 -> {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 22.dp)) {
-                            Text("YOUR STUDIO", color = accent, style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text("Make something\nthat feels like you.", style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp)
-                            Text("Every sound starts somewhere. Keep it here.", color = muted,
-                                style = MaterialTheme.typography.bodyMedium)
+                            Text("Welcome back", color = softPink, style = MaterialTheme.typography.bodyMedium)
+                            Text("Your studio", style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.ExtraBold, lineHeight = 36.sp)
                         }
-                        Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF251D29),
-                            shape = RoundedCornerShape(26.dp)) {
-                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("START A NEW RELEASE", color = accent, style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                        Text("What are we making?", color = Color.White, style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-                                    }
-                                    Icon(Icons.Default.GraphicEq, null, tint = accent, modifier = Modifier.size(34.dp))
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = { projectKind = "Album"; showDialog = true }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Album, null); Spacer(Modifier.width(6.dp)); Text("Album")
-                                    }
-                                    OutlinedButton(onClick = { projectKind = "Single"; showDialog = true }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.MusicNote, null); Spacer(Modifier.width(6.dp)); Text("Single")
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("Album" to Icons.Default.Album, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
+                                Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; showDialog = true },
+                                    color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
+                                    Row(Modifier.fillMaxSize().background(glassFill).padding(horizontal = 15.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Icon(item.second, null, tint = if (index == 0) Color(0xFFFF8FB5) else Color(0xFFB79CFF))
+                                        Text("Create ${item.first}", color = warmWhite, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
                             }
@@ -1137,8 +1137,9 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf("RELEASES" to projects.size.toString(), "TRACKS" to totalTracks.toString(),
                                 "DEMOS" to totalDemos.toString()).forEach { item ->
-                                Surface(Modifier.weight(1f), color = card, shape = RoundedCornerShape(17.dp)) {
-                                    Column(Modifier.padding(vertical = 14.dp, horizontal = 12.dp)) {
+                                Surface(Modifier.weight(1f), color = Color.Transparent, shape = RoundedCornerShape(20.dp),
+                                    border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
+                                    Column(Modifier.background(glassFill).padding(vertical = 12.dp, horizontal = 14.dp)) {
                                         Text(item.first, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                         Text(item.second, color = Color.White, style = MaterialTheme.typography.headlineSmall,
                                             fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
@@ -1158,7 +1159,38 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                 }
                             }
                         }
-                        projects.take(3).forEachIndexed { i, p -> ProjectRow(p, i) { opened = i; selectedTrack = -1; page = 2 } }
+                        projects.firstOrNull()?.let { p ->
+                            val index = projects.indexOf(p)
+                            Surface(Modifier.fillMaxWidth().clickable { opened = index; selectedTrack = -1; page = 2 },
+                                color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
+                                Row(Modifier.background(glassFill).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    CoverArt(p.coverUri, Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)))
+                                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                        Text(p.name, color = warmWhite, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        Text("${p.kind} · ${p.songs.size} tracks", color = muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 3.dp))
+                                        Text(p.stage, color = softPink, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 7.dp))
+                                    }
+                                    Icon(Icons.Default.ChevronRight, null, tint = muted)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Heading("Recent projects")
+                            TextButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }) { Text("Open Library", color = Color(0xFFFF8FB5)) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            projects.take(3).forEachIndexed { i, p ->
+                                Column(Modifier.width(108.dp).clickable { opened = i; selectedTrack = -1; page = 2 }) {
+                                    Box(Modifier.size(108.dp).clip(RoundedCornerShape(20.dp))) {
+                                        if (p.coverUri.isNotBlank()) CoverArt(p.coverUri, Modifier.fillMaxSize())
+                                        else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF3A2A6E), if (i % 2 == 0) accent else violet))))
+                                    }
+                                    Text(p.name, color = warmWhite, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(onClick = { page = 2; opened = -1; selectedTrack = -1 }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Default.LibraryMusic, null); Spacer(Modifier.width(8.dp)); Text("Open Library")
@@ -1721,7 +1753,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 Surface(
                     modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(horizontal = 7.dp, vertical = 5.dp),
                     shape = RoundedCornerShape(30.dp),
-                    color = Color(0xFF151319)
+                    color = bg
                 ) {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -1747,7 +1779,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                                 shape = RoundedCornerShape(26.dp),
-                                color = Color(0xFF28222D),
+                                color = card,
                                 shadowElevation = 14.dp
                             ) {
                                 Box(
@@ -1775,21 +1807,21 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         // Layered translucent strokes create a soft neon aura without
                                         // an expensive blur or an additional graphics layer.
                                         drawRoundRect(
-                                            color = Color(0xFFCE82A0).copy(alpha = 0.08f + energy * 0.13f),
+                                            color = accent.copy(alpha = 0.08f + energy * 0.13f),
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
                                             style = Stroke(width = 13.dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = Color(0xFFCE82A0).copy(alpha = 0.16f + energy * 0.20f),
+                                            color = accent.copy(alpha = 0.16f + energy * 0.20f),
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
                                             style = Stroke(width = 6.dp.toPx())
                                         )
                                         drawRoundRect(
-                                            color = Color(0xFFFFC4DE).copy(alpha = 0.52f + energy * 0.35f),
+                                            color = softPink.copy(alpha = 0.52f + energy * 0.35f),
                                             topLeft = Offset(inset, inset),
                                             size = rectSize,
                                             cornerRadius = corner,
@@ -1810,7 +1842,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                                 else -> Offset(inset, size.height - inset - t + segmentLength * 0.28f) to Offset(inset, size.height - inset - t - segmentLength * 0.28f)
                                             }
                                             drawLine(
-                                                color = Color(0xFFFFD2E5).copy(alpha = alpha),
+                                                color = (if (index % 4 == 0) violet else softPink).copy(alpha = alpha),
                                                 start = a,
                                                 end = b,
                                                 strokeWidth = (1.5f + level * 2.5f).dp.toPx(),
