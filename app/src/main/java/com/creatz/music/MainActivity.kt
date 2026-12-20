@@ -161,7 +161,7 @@ private fun parseProjects(json: String): List<Project> = runCatching {
         ).copy(
             coverUri = p.optString("coverUri"),
             moodboard = p.optString("moodboard"),
-            kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
+            kind = p.optString("kind", "Album").let { kind -> when (kind) { "Single" -> "Single"; "EP" -> "EP"; else -> "Album" } },
             stage = p.optString("stage", "Concept").ifBlank { "Concept" }
         )
     }
@@ -699,7 +699,7 @@ private fun CREATZMainContent(
     fun moveTrackToProject(sourceProjectIndex: Int, trackIndex: Int, targetProjectIndex: Int) {
         if (sourceProjectIndex !in projects.indices || targetProjectIndex !in projects.indices ||
             sourceProjectIndex == targetProjectIndex || trackIndex !in projects[sourceProjectIndex].songs.indices ||
-            projects[targetProjectIndex].kind != "Album") return
+            projects[targetProjectIndex].kind == "Single") return
         val updated = projects.toMutableList()
         val sourceSongs = updated[sourceProjectIndex].songs.toMutableList()
         val track = sourceSongs.removeAt(trackIndex)
@@ -1323,7 +1323,7 @@ private fun CREATZMainContent(
                             Text("Shape your next sound.", color = muted, style = MaterialTheme.typography.bodyMedium)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            listOf("Album" to Icons.Default.Album, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
+                            listOf("Album" to Icons.Default.Album, "EP" to Icons.Default.LibraryMusic, "Single" to Icons.Default.MusicNote).forEachIndexed { index, item ->
                                 Surface(Modifier.weight(1f).height(76.dp).clickable { projectKind = item.first; page = 1 },
                                     color = Color.Transparent, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, glassBorder), shadowElevation = 8.dp) {
                                     Row(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(glassFill).padding(horizontal = 15.dp),
@@ -1416,7 +1416,7 @@ private fun CREATZMainContent(
                                 Text("RELEASE TYPE", color = muted, style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("Album", "Single").forEach { type ->
+                                    listOf("Album", "EP", "Single").forEach { type ->
                                         FilterChip(
                                             selected = projectKind == type,
                                             onClick = { projectKind = type },
@@ -1526,7 +1526,7 @@ private fun CREATZMainContent(
                         ) {
                             Icon(Icons.Default.Add, null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (projectKind == "Single") "Create single" else "Create album",
+                            Text(when (projectKind) { "Single" -> "Create single"; "EP" -> "Create EP"; else -> "Create album" },
                                 fontWeight = FontWeight.Bold)
                         }
                     }
@@ -1536,7 +1536,7 @@ private fun CREATZMainContent(
                             Text("All your projects, from first idea to final version.", color = muted,
                                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
                             Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("All", "Albums", "Singles").forEach { filter ->
+                                listOf("All", "Albums", "EPs", "Singles").forEach { filter ->
                                     FilterChip(selected = projectFilter == filter, onClick = { projectFilter = filter }, label = { Text(filter) })
                                 }
                             }
@@ -1551,6 +1551,7 @@ private fun CREATZMainContent(
                             val query = searchQuery.trim()
                             val filteredProjects = projects.withIndex().filter { (_, project) ->
                                 (projectFilter == "All" || (projectFilter == "Albums" && project.kind == "Album") ||
+                                    (projectFilter == "EPs" && project.kind == "EP") ||
                                     (projectFilter == "Singles" && project.kind == "Single")) &&
                                     (query.isBlank() ||
                                         listOf(project.name, project.genre, project.concept).any { it.contains(query, ignoreCase = true) } ||
@@ -1559,7 +1560,7 @@ private fun CREATZMainContent(
                                                 .any { it.contains(query, ignoreCase = true) }
                                         })
                             }
-                            if (projects.isEmpty()) Placeholder("Your Library is empty", "Create an Album or Single in CREATZ. Every project will appear here automatically.")
+                            if (projects.isEmpty()) Placeholder("Your Library is empty", "Create an Album, EP or Single in CREATZ. Every project will appear here automatically.")
                             else if (filteredProjects.isEmpty()) Placeholder("No matching projects", "Try another title, track name or concept.")
                             filteredProjects.forEach { (i, project) ->
                                 ProjectRow(project, i) { opened = i; selectedTrack = -1; searchQuery = "" }
@@ -1731,7 +1732,7 @@ private fun CREATZMainContent(
                                     }
                                 }
                                 Spacer(Modifier.height(24.dp))
-                                Heading(if (project.kind == "Single") "Single Track" else "Track List")
+                                Heading(when (project.kind) { "Single" -> "Single Track"; "EP" -> "EP Track List"; else -> "Track List" })
                                 if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
                                 project.songs.forEachIndexed { index, track ->
                                     Row(
@@ -1757,7 +1758,7 @@ private fun CREATZMainContent(
                                         IconButton(
                                             onClick = {
                                                 movingTrackIndex = index
-                                                moveTargetProjectIndex = projects.indices.firstOrNull { it != opened && projects[it].kind == "Album" } ?: -1
+                                                moveTargetProjectIndex = projects.indices.firstOrNull { it != opened && projects[it].kind != "Single" } ?: -1
                                                 showMoveTrackDialog = true
                                             }
                                         ) { Icon(Icons.Default.DriveFileMove, "Move track to another album", tint = accent) }
@@ -1966,7 +1967,7 @@ private fun CREATZMainContent(
             )
         }
         if (showMoveTrackDialog && opened in projects.indices && movingTrackIndex in projects[opened].songs.indices) {
-            val destinationAlbums = projects.indices.filter { it != opened && projects[it].kind == "Album" }
+            val destinationAlbums = projects.indices.filter { it != opened && projects[it].kind != "Single" }
             AlertDialog(
                 onDismissRequest = { showMoveTrackDialog = false; movingTrackIndex = -1 },
                 title = { Text("Move track to album") },
@@ -2807,7 +2808,7 @@ private fun CREATZMainContent(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Choose release type")
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Album", "Single").forEach { type ->
+                            listOf("Album", "EP", "Single").forEach { type ->
                                 FilterChip(
                                     selected = projectKind == type,
                                     onClick = { projectKind = type },
@@ -2815,13 +2816,13 @@ private fun CREATZMainContent(
                                 )
                             }
                         }
-                        OutlinedTextField(albumName, { albumName = it }, label = { Text(if (projectKind == "Single") "Single release title" else "Album title") }, singleLine = true)
+                        OutlinedTextField(albumName, { albumName = it }, label = { Text(when (projectKind) { "Single" -> "Single release title"; "EP" -> "EP title"; else -> "Album title" }) }, singleLine = true)
                         if (projectKind == "Single") {
                             OutlinedTextField(singleTrackName, { singleTrackName = it }, label = { Text("Track title") }, singleLine = true)
                             Text("A single starts with one track. You can add demo versions to it.", color = muted, style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedTextField(genre, { genre = it }, label = { Text("Genre") }, singleLine = true)
-                        OutlinedTextField(concept, { concept = it }, label = { Text(if (projectKind == "Single") "Release notes (optional)" else "Album concept") }, minLines = 2)
+                        OutlinedTextField(concept, { concept = it }, label = { Text(when (projectKind) { "Single" -> "Release notes (optional)"; "EP" -> "EP concept"; else -> "Album concept" }) }, minLines = 2)
                     }
                 },
                 confirmButton = {
