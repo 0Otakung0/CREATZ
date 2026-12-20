@@ -524,7 +524,11 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    activeDemoUri = mediaItem?.localConfiguration?.uri?.toString()
+                    val currentUri = mediaItem?.localConfiguration?.uri?.toString()
+                    activeDemoUri = currentUri
+                    // A queue transition can happen without an isPlaying change callback.
+                    // Keep the visualizer bound to the newly active item in that case.
+                    playingUri = if (controller.isPlaying) currentUri else null
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -1761,7 +1765,7 @@ private fun CREATZMainContent(incomingAudioUris: List<Uri>, onIncomingAudioHandl
                                         // Read the frame tick in the draw phase so the reusable array
                                         // can update without allocating a new Compose state object.
                                         val frame = visualizerFrame
-                                        val active = playingUri == selectedPlayerUri
+                                        val active = playingUri != null
                                         val energy = if (active) visualizerBars.average().toFloat().coerceIn(0f, 1f) else 0f
                                         val inset = 8.dp.toPx()
                                         val rectSize = Size(size.width - inset * 2f, size.height - inset * 2f)
