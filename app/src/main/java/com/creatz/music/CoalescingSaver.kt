@@ -4,6 +4,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Serializes only the newest pending snapshot while keeping writes off the UI thread.
@@ -16,9 +17,11 @@ internal class CoalescingSaver<T : Any>(
 ) {
     private val pending = AtomicReference<T?>(null)
     private val running = AtomicBoolean(false)
+    private val revision = AtomicLong(0L)
 
     fun submit(snapshot: T) {
         pending.set(snapshot)
+        revision.incrementAndGet()
         schedule()
     }
 
@@ -33,7 +36,7 @@ internal class CoalescingSaver<T : Any>(
     }
 
     private fun drain() {
-        var failedSnapshot: T? = null
+        var failedRevision: Long? = null
         try {
             while (true) {
                 val snapshot = pending.getAndSet(null) ?: break
@@ -41,8 +44,9 @@ internal class CoalescingSaver<T : Any>(
                     persist(snapshot)
                 } catch (error: Exception) {
                     // Restore the failed snapshot only if no newer edit is already waiting.
+                    val revisionAtFailure = revision.get()
                     if (pending.compareAndSet(null, snapshot)) {
-                        failedSnapshot = snapshot
+                        failedRevision = revisionAtFailure
                         report(error)
                         break
                     }
@@ -55,7 +59,7 @@ internal class CoalescingSaver<T : Any>(
             val waiting = pending.get()
             // Do not spin forever retrying an unchanged snapshot that repeatedly fails.
             // A newer snapshot, however, must not be stranded by that failure.
-            if (waiting != null && (failedSnapshot == null || waiting !== failedSnapshot)) {
+            if (waiting != null && (failedRevision == null || revision.get() != failedRevision)) {
                 schedule()
             }
         }
