@@ -70,4 +70,12 @@ class LyricsParserTest {
         assertEquals("Repeated lyric", lines[1].text)
     }
 
+    @Test fun lrcKeepsValidTimestampWhenAnotherTimestampOnSameLineIsInvalid() {
+        val lines = LyricsParser.parse("[00:60.00][00:02.50]Keep this line", "LRC")
+
+        assertEquals(1, lines.size)
+        assertEquals(2500L, lines.single().startMs)
+        assertEquals("Keep this line", lines.single().text)
+    }
+
 }
