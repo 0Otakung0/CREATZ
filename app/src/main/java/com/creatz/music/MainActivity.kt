@@ -225,10 +225,15 @@ fun CREATZ(incomingAudioUris: List<Uri>, onIncomingAudioHandled: () -> Unit) {
     val context = LocalContext.current
     val appearancePrefs = remember { context.getSharedPreferences("creatz", 0) }
     var isDarkMode by remember { mutableStateOf(appearancePrefs.getBoolean("setting_dark_mode", false)) }
-    var showSplash by remember { mutableStateOf(true) }
+    var showSplash by remember {
+        mutableStateOf(!appearancePrefs.getBoolean("has_completed_first_launch", false))
+    }
     LaunchedEffect(Unit) {
-        delay(650)
-        showSplash = false
+        if (showSplash) {
+            delay(650)
+            appearancePrefs.edit().putBoolean("has_completed_first_launch", true).apply()
+            showSplash = false
+        }
     }
     MaterialTheme(colorScheme = if (isDarkMode) darkColorScheme(
         primary = accent, onPrimary = Color.White, secondary = violet, onSecondary = Color.White,
@@ -324,7 +329,9 @@ private fun CREATZMainContent(
     var showConfidence by remember { mutableStateOf(prefs.getBoolean("setting_show_confidence", true)) }
     var autoOpenPlayer by remember { mutableStateOf(prefs.getBoolean("setting_auto_open_player", true)) }
     var repeatOne by remember { mutableStateOf(prefs.getBoolean("setting_repeat_one", false)) }
-    var page by remember { mutableIntStateOf(0) }
+    var page by remember {
+        mutableIntStateOf(prefs.getInt("session_page", 0).coerceIn(0, 3))
+    }
     val appVersion = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1" }
             .getOrDefault("0.1")
@@ -341,8 +348,8 @@ private fun CREATZMainContent(
     }
     var searchQuery by remember { mutableStateOf("") }
     var favoritesOnly by remember { mutableStateOf(false) }
-    var opened by remember { mutableIntStateOf(-1) }
-    var selectedTrack by remember { mutableIntStateOf(-1) }
+    var opened by remember { mutableIntStateOf(prefs.getInt("session_opened_project", -1)) }
+    var selectedTrack by remember { mutableIntStateOf(prefs.getInt("session_selected_track", -1)) }
     BackHandler(enabled = page == 2 && (opened >= 0 || selectedTrack >= 0)) {
         if (selectedTrack >= 0) selectedTrack = -1 else opened = -1
     }
@@ -394,7 +401,9 @@ private fun CREATZMainContent(
     var pendingMetadataUri by remember { mutableStateOf<String?>(null) }
     val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
     val analysisStates = remember { mutableStateMapOf<String, String>() }
-    var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
+    var selectedPlayerUri by remember {
+        mutableStateOf(prefs.getString("session_player_uri", null))
+    }
     // Player.Listener is keyed by the controller, so read the latest dialog selection.
     val currentSelectedPlayerUri by rememberUpdatedState(selectedPlayerUri)
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
@@ -604,6 +613,15 @@ private fun CREATZMainContent(
             controller.addListener(listener)
             onDispose { controller.removeListener(listener) }
         }
+    }
+
+    LaunchedEffect(page, opened, selectedTrack, selectedPlayerUri) {
+        prefs.edit()
+            .putInt("session_page", page)
+            .putInt("session_opened_project", opened)
+            .putInt("session_selected_track", selectedTrack)
+            .putString("session_player_uri", selectedPlayerUri)
+            .apply()
     }
 
     fun save() {
