@@ -12,6 +12,7 @@ import com.creatz.music.analysis.Fft
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Immutable frequency-band snapshots consumed by the artwork glow. */
